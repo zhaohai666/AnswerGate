@@ -46,9 +46,16 @@
 - 实际每局出卷 48 关 × 题量 = **474 题**，全部通过自动校验：
 
 ```bash
-node tools/verify_bank.js
+node tools/verify_bank.js     # 题库/出题器静态校验
+node tools/qa_ui.js           # jsdom 里用真实 DOM 点击跑通全部 48 关
+npm run qa                    # 两条一起跑
 # ✅ 题干/选项/答案/算式自洽，48 关出题数量达标
+# ✅ jsdom：完成关卡 49 · 作答 315 题 · 断言 630 条
 ```
+
+`tools/qa_ui.js` 覆盖：选科 → 地图 12 节点/3 BOSS/逐关解锁 → 四种题型逐题作答 →
+结算评星/金币/时长 → 下一关解锁 → 失败路径不回退成绩 → 三种道具 → PIN 家长页 →
+勋章墙 → 存档写盘 → **新窗口只喂存档的冷启动恢复**。
 
 校验内容包括：选项不得重复、正确下标越界、算式与答案一致（逐题重算）、解析无 `undefined/NaN`、
 同参数出题稳定可复现、排序题打乱后的顺序不得正好等于答案。
@@ -81,8 +88,11 @@ android/                 原生外壳（最小化，仅 WebView + JS 桥）
 - **WebViewAssetLoader** 以 `https://appassets.androidplatform.net/assets/...` 提供本地资源，
   使 `localStorage`（星级/金币/设置存档）与同源策略稳定可用，避免 `file://` 下存档丢
   失的问题。
-- **JS 桥 `GateBridge`** 只暴露 5 个方法：`vibrate / toast / setKeepScreenOn / copyText / exit`，
-  除 `VIBRATE` 外不申请任何权限，纯离线运行。
+- **JS 桥 `GateBridge`** 只暴露 6 个方法：`vibrate / toast / setKeepScreenOn / copyText / exit / appInfo`，
+  除 `VIBRATE` 外不申请任何权限，纯离线运行。`appInfo()` 返回 JSON（版本、Android 版本、屏幕密度、
+  WebView 在屏幕上的偏移），供前端与自动化脚本换算坐标。
+- **仅 debug 包**开启 `WebView.setWebContentsDebuggingEnabled(true)`，可用
+  `adb forward` + Chrome DevTools 协议在真机上直接执行 JS 排错（见 `tools/adb_inspect.js`）。
 - **返回键**：先回调 `window.AGate.onBack()` 交给 H5 判断（答题中→回地图，地图→回首页），
   首页需连按两次才退出，防误触。
 - 音效/背景音乐全部用 WebAudio 合成，不打包音频文件，整包仅 **≈0.9 MB**。
@@ -94,7 +104,30 @@ android/                 原生外壳（最小化，仅 WebView + JS 桥）
 ./scripts/build-apk.sh --verify     # 出包前先跑题库自检
 ./scripts/build-apk.sh --install    # 构建后 adb 安装到已连接设备
 ./scripts/run-emulator.sh --shot    # 建/启 AVD，装包并截图（本机自测）
+./scripts/install-android-mac.sh --studio --avd   # 国内源一键装全套环境
 ```
+
+**从零装环境（macOS Intel / Apple Silicon 均可）**
+
+`scripts/install-android-mac.sh` 已固化本机验证过的国内链路：
+
+| 用途 | 源 | 备注 |
+| --- | --- | --- |
+| SDK 组件 / 系统镜像 | `mirrors.cloud.tencent.com/AndroidSDK` | 可按已知文件名直取，支持断点续传 |
+| Android Studio dmg | `edgedl.me.gvt1.com/android/studio/install/...` | Intel 用 `...-mac.dmg`，M 系列用 `...-mac_arm.dmg` |
+| Maven 依赖 | `maven.aliyun.com/repository/google`、`/public` | 见 `android/settings.gradle` |
+| Gradle 发行包 | `mirrors.cloud.tencent.com/gradle` | 退路 `services.gradle.org` |
+| npm 包 | `registry.npmmirror.com` | 仅装 devDependency jsdom |
+
+实测结论：**不带 Google Play 的 `google_apis` 纯镜像**在这条链路上最容易拿全
+（`sys-img/google_apis/x86_64-34_r14.zip`，1.53 GB，解压后 4.2 GB）。
+手动铺 SDK 的坑：`build-tools / platform-tools / platforms / system-images` 的 zip 自带 `package.xml`，
+但 **`emulator` 目录没有**，缺它时 `avdmanager create avd` 会报 `"emulator" package must be installed!`，
+需照 `platform-tools/package.xml` 补一份 `path="emulator"` 的文件（脚本已处理）。
+
+本机安装结果：Android Studio **2026.2（Rabbit 3 Patch 1，Intel 版）**已装到 `/Applications`，
+`LSMinimumSystemVersion = 10.13`，当前 macOS 12.7.6 满足；自带 JBR 25。
+AVD：`AnswerGate`（Pixel 5 / Android 14 / x86_64，3 GB 内存），冷启动 99 s，WebView 113。
 
 环境要求与本机现状：
 
@@ -111,7 +144,39 @@ android/                 原生外壳（最小化，仅 WebView + JS 桥）
   没有该文件时脚本自动退回 debug 签名，debug 包同样可直接安装。
 - 安装：手机开启「允许未知来源」后直接点 APK 安装；或 `adb install -r dist/apk/AnswerGate-Quest-v4.0.0-release.apk`。
 
-## 9. 与旧版（Tauri 桌面门禁）的关系
+## 9. 真机验证记录（2026-12-25，Android 14 模拟器）
+
+全部交互走真实触摸事件（`adb shell input tap`），坐标换算依赖 `GateBridge.appInfo()` 的屏幕偏移。
+
+| 步骤 | 结果 |
+| --- | --- |
+| 首页四扇门 / 顶栏金币·星·时长·静音 / 小狐博士气泡 | 渲染正确，字体与圆角无异常 |
+| 语文之门 → 关卡地图 | 12 节点、11 锁、3 BOSS、蛇形连线正确 |
+| 第 1 关开场浮层 → 答题（选择题） | 生命 3、进度 1/6、倒计时环、四个选项、道具栏正常 |
+| 逐题真实点击作答 | 6/6 答对，3★，得分 1013，金币 60→93，奖励 15 分钟 |
+| 结算 → 「获得新勋章」→「下一关解锁」 | 浮层队列顺序正确，按钮横排不竖堆 |
+| `am force-stop` 后冷启动 | 进度/金币/时长/勋章/解锁状态全部保留（见 §10 缺陷 1） |
+| 数学 BOSS 第 4 关 | 8 题（`iicciiic`）、生命 2、题间组合抽题、13 秒/题、金币双倍，击败后 +20 分钟 |
+| 返回键 | 答题中→回地图，地图→回首页，首页连按两次退出 |
+| 音效/BGM | WebAudio 合成，首次触摸后起播，静音按钮生效 |
+
+## 10. 本轮修掉的缺陷（真机 / 自动化测试才暴露）
+
+1. **`Store.merge()` 吞掉自由结构 → 重启丢进度**（最严重）。补全默认值时只遍历 `DEFAULT` 的键，
+   而 `progress`/`badges` 的真实键（关卡号、勋章 id）不在默认值里，于是每次冷启动都被重置为空对象。
+   修法：merge 末尾把 `got` 中多出来的键原样带回；已加「新窗口只喂存档」的冷启动回归断言。
+2. **空浮层永久遮挡首页**。`#overlay { display:flex }` 的优先级高于 UA 的 `[hidden]{display:none}`，
+   于是带 `hidden` 属性的浮层仍然渲染成一块米色胶囊。修法：全局 `[hidden]{display:none !important}`，
+   并把 CSS 内联进 jsdom 用 `getComputedStyle` 做级联回归。
+3. `map.js`/`app.js`/`settings.js` 使用 `$` 别名但未定义 → 进入地图即报错。
+4. 模块全局名 `Map` 覆盖内置 `Map` → 改为 `GameMap`。
+5. 路由 `go()` 丢失 `badges/settings` 的渲染挂钩；`Store.recordResult` 缺 `var total`；
+   `allPerfect` 依赖已删除的返回值 → 改由 `quiz.js` 本地计算。
+6. `MainActivity` 调用了不存在的 `ConsoleMessage.sourceLine()` → 改 `sourceId() + lineNumber()`。
+7. 「下一关解锁」浮层在重复通关时仍会弹 → 增加 `r.firstClear` 条件；奖励时长本就只在首通发放（防刷）。
+8. `scripts/*.sh` 里 `$VAR` 紧跟全角括号会让 bash 在 C locale 下把多字节首字节并入变量名 → 统一改 `${VAR}`。
+
+## 11. 与旧版（Tauri 桌面门禁）的关系
 
 - 旧的 Rust/Tauri 工程（`src/`、`src-tauri/`、`docs/PRD*.md`）完整保留，未改动：
   桌面端的进程监控、暂停/kill、白名单启动等能力仍在原分支里。

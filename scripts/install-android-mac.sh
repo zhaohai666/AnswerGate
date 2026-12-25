@@ -86,6 +86,20 @@ else
   unzip_to sysimg.zip "$sysimg_dir"
 fi
 
+echo "==> 3.5/6 补 emulator 包元数据（avdmanager 认这个才肯建 AVD）"
+if [ ! -f "$SDK_DIR/emulator/package.xml" ]; then
+  ref="$SDK_DIR/platform-tools/package.xml"
+  [ -f "$ref" ] || { echo "!! 找不到参考 package.xml，跳过（后续可用 sdkmanager 正规安装）"; }
+  TD=$(grep -o '<type-details[^>]*>' "$ref" | head -1)
+  NS=$(sed 's|<localPackage.*||' "$ref")
+  printf '%s<localPackage path="emulator" obsolete="false">%s<revision><major>37</major><minor>4</minor><micro>5</micro></revision><display-name>Android Emulator</display-name></localPackage></ns2:repository>\n' \
+    "$NS" "$TD" > "$SDK_DIR/emulator/package.xml"
+  echo "    已生成 $SDK_DIR/emulator/package.xml"
+fi
+mkdir -p "$SDK_DIR/licenses"
+printf '%s\n' 8933bad161af4178b1185d1a37fbf41d58d94971 d56f5187479451eabf01fb78af6dfcb131a6481e 24333f8a63b6825ea9c5514f83c2829b9251d0a9 > "$SDK_DIR/licenses/android-sdk-license"
+printf '%s\n' 84831b9409646a918e3014a61fd922728024cd69 > "$SDK_DIR/licenses/android-sdk-preview-license"
+
 echo "==> 4/6 Gradle $GRADLE_VER"
 if [ ! -x "$GRADLE_DIR/gradle-$GRADLE_VER/bin/gradle" ]; then
   curl -fSL -C - -o "$TMP/gradle.zip" "https://mirrors.cloud.tencent.com/gradle/gradle-$GRADLE_VER-bin.zip" \

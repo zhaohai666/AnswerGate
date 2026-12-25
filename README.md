@@ -441,11 +441,18 @@
 > 每科 12 关、第 4/8/12 关为 BOSS，答题过程参考趣味算数闯关（限时倒计时 + 生命 + 连击 + 道具 + 评星 + 勋章）。
 >
 > ```bash
-> node tools/verify_bank.js        # 题库与出题器自检（474 题全量校验）
-> node tools/qa_ui.js              # jsdom 跑通四科全部 48 关的答题/结算流程
-> ./scripts/build-apk.sh           # 产出 dist/apk/AnswerGate-Quest-v4.0.0-{debug,release}.apk（≈0.9MB）
-> ./scripts/run-emulator.sh --shot # 建 AVD、装包、截图自测
+> ./scripts/install-android-mac.sh --studio --avd   # 国内源一键装环境（SDK/镜像/Gradle/Studio/AVD）
+> ./scripts/build-apk.sh           # 产出 dist/apk/AnswerGate-Quest-v4.0.0-{debug,release}.apk（≈0.95MB）
+> ./scripts/run-emulator.sh --shot # 建 AVD、装包、启动并截图
+> npm run qa                       # 题库自检 + jsdom 跑通全部 48 关（630 条断言）
+> node tools/adb_inspect.js --tap '#doors .door'    # 真机/模拟器上按选择器真实点击
+> node tools/adb_inspect.js --answer                # 读取当前题正确答案并用触摸点出来
 > ```
+>
+> **已在 Android 14 模拟器（WebView 113）用真实触摸事件跑通**：选科 → 地图 → 四种题型 →
+> 结算评星 → 勋章/解锁浮层 → 杀进程冷启动后存档完整；数学 BOSS 关 8 题组合抽题亦通过。
+> 验证记录与本轮修掉的 8 个缺陷见 [docs/QUEST-V4.md](docs/QUEST-V4.md) §9–§10。
+> Android Studio 2026.2（Rabbit 3 Patch 1）已装于 `/Applications`，AVD 名 `AnswerGate`。
 >
 > 设计与打包细节见 **[docs/QUEST-V4.md](docs/QUEST-V4.md)**；目录：前端 `game/www/`，安卓壳 `android/`。
 > 注：以上为**当前已实现版本**的客观描述；最新产品需求见上文第一部分，
