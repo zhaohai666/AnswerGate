@@ -194,7 +194,7 @@ await S('4 进入战斗：HUD 不存在任何倒计时', async () => {
 
 /* v6 攻击是分阶段演出（命中约在点击后 320ms），瞬时采样容易漏帧，改用 MutationObserver 记录全程 */
 async function watchFx() {
-  await evl(`(function(){var F={hit:0,pop:[],spark:0,boom:0,shot:0,trail:0,atk:0,flash:0,quake:0,coins:0,combo:0,taunt:0,die:0};window.__fx=F;
+  await evl(`(function(){var F={hit:0,pop:[],spark:0,boom:0,shot:0,trail:0,atk:0,flash:0,quake:0,coins:0,combo:0,taunt:0,die:0,popGap:-1};window.__fx=F;F.shotTxt='';
     function cls(el,cb){new MutationObserver(function(ms){ms.forEach(cb);}).observe(el,{attributes:true,attributeFilter:['class']});}
     var mon=document.getElementById('bMon'),fx=document.getElementById('bFx'),hero=document.getElementById('bHero'),fl=document.getElementById('bFlash'),st=document.getElementById('bStage');
     cls(mon,function(){if(mon.classList.contains('hit'))F.hit++;if(mon.classList.contains('taunt'))F.taunt++;if(mon.classList.contains('die'))F.die++;});
@@ -202,9 +202,13 @@ async function watchFx() {
     cls(fl,function(){if(fl.classList.contains('go'))F.flash++;});
     cls(st,function(){if(st.className.indexOf('quake')>=0||st.className.indexOf('hot')>=0)F.quake++;});
     new MutationObserver(function(ms){ms.forEach(function(m){[].slice.call(m.addedNodes).forEach(function(n){if(!n.classList)return;
-      if(n.classList.contains('b-pop'))F.pop.push((n.textContent||'').replace(/\\s+/g,''));
+      if(n.classList.contains('b-pop')){F.pop.push((n.textContent||'').replace(/\\s+/g,''));
+        /* 锚点校验：飘字生成 90ms 后与怪物中心的水平偏差 */
+        setTimeout(function(){var pr=n.getBoundingClientRect(),mc=document.getElementById('bMonIco');
+          if(!pr.width||!mc)return;var mr=mc.getBoundingClientRect();
+          F.popGap=Math.round(Math.abs((pr.left+pr.width/2)-(mr.left+mr.width/2)));},90);}
       if(n.classList.contains('b-spark'))F.spark++;if(n.classList.contains('b-boom'))F.boom++;
-      if(n.classList.contains('b-shot'))F.shot++;if(n.classList.contains('b-trail'))F.trail++;
+      if(n.classList.contains('b-shot')){F.shot++;if(n.textContent)F.shotTxt=n.textContent;}if(n.classList.contains('b-trail'))F.trail++;
       if(n.classList.contains('b-coin'))F.coins++;if(n.classList.contains('b-combo'))F.combo++;});});}).observe(fx,{childList:true,subtree:true});
     return 1;})()`);
 }
@@ -294,6 +298,7 @@ await S('9 学习档案：用时/题量/正确率/分项/历史', async () => {
 
 await S('10 家长区：PIN 门禁 + 分模块难度 + 数学配置', async () => {
   await tap('#stBack') || await click('◀'); await sleep(500);
+  await evl('(function(){if(typeof Settings!=="undefined")Settings.relock();App.go("home");return 1})()'); await sleep(500);
   await tap('#btnSettings'); await sleep(800);
   const g = await evl(`({locked:!!document.getElementById('gLock'),pin:!!document.getElementById('pinIn'),mainHidden:document.getElementById('gMain').hidden})`);
   await shot('13-settings-lock');
@@ -315,11 +320,13 @@ await S('11 自定义题库导入与校验', async () => {
   await sleep(400);
   const txt = '2|小猫咪最喜欢做什么？|睡觉|游泳|飞上天|开飞机|1|猫咪一天要睡十几个小时\n2|一年大约有多少个星期？|7个|30个|52个|120个|3|一年 365 天，约 52 个星期\n2|下面哪个是水果？|橡皮|梨子|铁锅|粉笔|2|梨子是可以吃的水果\n2|正确的刷牙习惯是？|每天早晚各一次|一周刷一次|只用清水|不用刷牙|1|早晚各刷一次，饭后漱口\n9|超纲的题应当被拒收|甲|乙|丙|丁|1|年级 9 不在 1-6 范围\n2|答案序号越界也应当被拒收|甲|乙|丙|丁|7|答案必须落在 1-4';
   await type('#impTa', txt);
-  await tap('#impBtn'); await sleep(900);
+  await tap('#impBtn'); await sleep(600);   // 导入提示 1.2s 后会被自动重绘清空，需在此前读取
   const n = await evl(`({msg:document.getElementById('impMsg').textContent.replace(/\\s+/g,' ').trim().slice(0,90),bank:Store.customBank().length})`);
   await shot('16-settings-import');
   must(n.bank > 0, '导入失败：' + n.msg);
   must(/拒收 2 行/.test(n.msg), '越界行未被拒收：' + n.msg);
+  const after = await evl(`({bank:Store.customBank().length,msgGone:document.getElementById('impMsg').textContent.length})`);
+  must(after.bank >= n.bank, '导入后自建题量减少：' + JSON.stringify(after));
   return `${n.msg.replace(/<br>/g, ' ')}｜入库 ${n.bank} 题`;
 });
 
@@ -478,22 +485,74 @@ await S('20 性能：冷启动与出题耗时', async () => {
 });
 
 /* ---------- v6 新增步骤（横屏 / 动画 / 存档双备份） ---------- */
-await S('21 横屏视口与两栏战斗版式', async () => {
+await S('21 横屏视口与半透明背景演出版式', async () => {
   await evl('(function(){App.go("home");return 1})()'); await sleep(700);
   const home = await evl('({w:innerWidth,h:innerHeight,on:(document.querySelector(".screen.on")||{}).id,app:Math.round(document.getElementById("app").getBoundingClientRect().height),screens:[].filter.call(document.querySelectorAll(".screen"),function(e){return e.classList.contains("on")}).length})');
   must(home.w > home.h, '视口仍是竖屏：' + home.w + '×' + home.h);
   must(home.on === 'screen-home' && home.screens === 1, '首页未独占屏幕：' + home.on + '/' + home.screens);
   must(Math.abs(home.app - home.h) < 4, '首页高度未铺满：' + home.app + ' vs ' + home.h);
   await evl('(function(){Battle.open({subj:"chinese",mode:"quest",level:1,grade:Store.grade()});return 1})()'); await evl('(function(){App.go("battle");return 1})()'); await sleep(1200);
-  const j = await evl('({w:innerWidth,h:innerHeight,stage:Math.round(document.getElementById("bStage").getBoundingClientRect().width),q:Math.round(document.querySelector(".b-q").getBoundingClientRect().width),decor:document.querySelectorAll("#bDecor i").length,clouds:document.querySelectorAll(".b-sc-cloud").length,hero:!!document.querySelector("#bHero .b-hero-img, #bHero .b-hero-emoji"),ground:!!document.querySelector(".b-sc-ground"),mon:!!document.querySelector("#bMonIco"),timer:[].slice.call(document.querySelectorAll(".b-top,.b-q,#bBody")).filter(function(e){return /倒计时|剩余.*秒/.test(e.textContent||"")}).length})');
+  const j = await evl(`(function(){
+    var R=function(e){var r=e.getBoundingClientRect();return {l:Math.round(r.left),t:Math.round(r.top),r:Math.round(r.right),b:Math.round(r.bottom),w:Math.round(r.width),h:Math.round(r.height)}};
+    var st=R(document.getElementById('bStage')), qe=document.querySelector('.b-q'), q=R(qe), cs=getComputedStyle(qe);
+    var mono=document.getElementById('bMon'), mon=R(mono), her=R(document.getElementById('bHero')), fx=R(document.getElementById('bFx'));
+    return {w:innerWidth,h:innerHeight,stage:st,q:q,mon:mon,hero:her,fxw:fx.w,
+      bf:(cs.backdropFilter||cs.webkitBackdropFilter||'none'), qbg:cs.backgroundImage.slice(0,46), pos:cs.position,
+      stageRadius:getComputedStyle(document.getElementById('bStage')).borderRadius,
+      stageBg:getComputedStyle(document.getElementById('bStage')).backgroundImage.slice(0,70),
+      bgVis:(function(){var b=document.getElementById('bg');var cs=getComputedStyle(b);return cs.display!=='none'&&cs.visibility!=='hidden'&&parseFloat(cs.opacity)>0})(),
+      decorOp:getComputedStyle(document.querySelector('.b-sc-decor')).opacity,
+      decor:document.querySelectorAll('#bDecor i').length, clouds:document.querySelectorAll('.b-sc-cloud').length,
+      heroIco:!!document.querySelector('#bHero .b-hero-img, #bHero .b-hero-emoji, #bHero .b-hero-art svg'), monIco:!!document.querySelector('#bMonIco'),
+      behind:(function(){var r=qe.getBoundingClientRect();
+        return [].some.call(document.querySelectorAll('.b-sc-city,.b-sc-beam,.b-sc-hill,.b-sc-ground,.b-hero,.b-mon'),function(e){
+          var b2=e.getBoundingClientRect();if(!b2.width)return false;
+          return b2.left<r.right-4&&b2.right>r.left+4&&b2.top<r.bottom-4&&b2.bottom>r.top+4;});})(),
+      stemFont:Math.round(parseFloat(getComputedStyle(document.getElementById('bStem')).fontSize)),
+      optH:Math.round(document.querySelector('#bBody .b-opt')?document.querySelector('#bBody .b-opt').getBoundingClientRect().height:0),
+      rows:(function(){var o=document.querySelectorAll('#bBody .b-opt');if(o.length<3)return -1;var ts={};[].forEach.call(o,function(e){ts[Math.round(e.getBoundingClientRect().top)]=1});return Object.keys(ts).length})(),
+      timer:[].slice.call(document.querySelectorAll('.b-hud,.b-q,#bBody')).filter(function(e){return /倒计时|剩余.*秒/.test(e.textContent||'')}).length,
+      zst:+(getComputedStyle(document.getElementById('bStage')).zIndex||0), zq:+cs.zIndex,
+      zfx:+(getComputedStyle(document.getElementById('bFx')).zIndex||0),
+      zhud:+(getComputedStyle(document.querySelector('.b-hud')).zIndex||0),
+      hud:Math.round(document.querySelector('.b-hud').getBoundingClientRect().bottom),
+      city:(function(){var c=document.querySelector('.b-sc-city');if(!c)return null;var r=c.getBoundingClientRect();
+        return {t:Math.round(r.top),b:Math.round(r.bottom),w:Math.round(r.width)}})(),
+      heroName:(function(){var n=document.querySelector('.b-hero-name');return n?getComputedStyle(n).display:'none'})()};
+  })()`);
   await shot('30-battle-landscape');
   await evl('(function(){Battle.leave();return 1})()'); await sleep(500);
-  must(Math.abs(j.stage - j.w * 0.41) < 100, '战斗屏未形成左右两栏：stage=' + j.stage + ' / w=' + j.w);
-  must(j.q > 0 && j.q > j.stage, '题面栏过窄：' + j.q);
+  must(j.stage.w === j.w && j.stage.h === j.h && j.stage.l === 0 && j.stage.t === 0,
+    '舞台未整屏出血：' + j.stage.w + '×' + j.stage.h + ' 左上(' + j.stage.l + ',' + j.stage.t + ') / 视口 ' + j.w + '×' + j.h);
+  must(j.stageRadius === '0px', '舞台仍是带圆角的小方框：' + j.stageRadius);
+  must(/blur/.test(j.bf), '题面未做毛玻璃浮层：' + j.bf);
+  must(j.pos === 'absolute', '题面不是浮在背景上的绝对定位层：' + j.pos);
+  must(/rgba\(12,\s*18,\s*32/.test(j.qbg), '题面底色不是半透明玻璃层：' + j.qbg);
+  must(/blur\((1[2-9]|18)px\)/.test(j.bf) && /saturate/.test(j.bf), '题面磨砂强度不足（应 blur 12~18px + saturate）：' + j.bf);
+  must(j.q.w >= j.w * 0.85 && j.q.w <= j.w * 0.98, '题面不是宽扁底部条（应占屏宽 85%~98%）：' + j.q.w + ' / ' + j.w);
+  must(j.q.h <= j.h * 0.56, '题面吃掉太多高度，后面的动画看不见：高 ' + j.q.h + ' / ' + j.h + '（应 ≤56%）');
+  must(Math.abs((j.q.l + j.q.r) / 2 - j.w / 2) <= 8, '题面未水平居中，仍是分栏：中心 ' + Math.round((j.q.l + j.q.r) / 2) + ' / ' + j.w / 2);
+  must(j.q.t >= j.h * 0.42, '题面未沉到底部带，动画可视区不足：top=' + j.q.t + ' / ' + j.h);
+  must(j.hero.b <= j.q.t + 8, '主角被题面盖住：hero.bottom=' + j.hero.b + ' 题面上边=' + j.q.t);
+  must(j.mon.b <= j.q.t + 8, '反派被题面盖住：mon.bottom=' + j.mon.b + ' 题面上边=' + j.q.t);
+  must(j.q.t - j.hud >= 150, '上半屏动画可视高度不足：只有 ' + (j.q.t - j.hud) + 'px（HUD 底 ' + j.hud + '，卡上 ' + j.q.t + '）');
+  must(j.mon.t >= j.hud - 2, '反派名牌/血条顶到 HUD 文字：mon.top=' + j.mon.t + ' HUD底=' + j.hud);
+  must(j.hero.t >= j.hud - 2, '主角顶到 HUD：hero.top=' + j.hero.t + ' HUD底=' + j.hud);
+  must(j.heroName === 'none', '横屏主角名牌应让位给 HUD，实际 display=' + j.heroName);
+  must(j.city && j.city.w >= j.w - 2 && j.city.t >= 0 && j.city.b <= j.q.t + 10, '天际线未在演出带内露出：' + JSON.stringify(j.city));
+  must(j.behind === true, '题面后方没有可透出的动画元素（天际线/光柱/角色未穿到卡下）');
+  must(j.hero.l >= 0 && j.hero.b <= j.h + 2 && j.hero.w > 40, '主角不在可见区：' + JSON.stringify(j.hero));
+  must(j.fxw >= j.w - 2, '特效层未随舞台铺满：' + j.fxw);
+  must(parseFloat(j.decorOp) <= 0.8, '场景装饰未压透明度：' + j.decorOp);
+  must(/rgba\(/.test(j.stageBg), '舞台底色仍是实色渐变，全局背景透不出来：' + j.stageBg);
+  must(j.bgVis === true, '全局背景层 #bg 不可见');
   must(j.decor >= 4 && j.clouds === 3, '场景层不足：decor=' + j.decor + ' clouds=' + j.clouds);
-  must(j.hero && j.ground && j.mon, '主角/草地/怪物形象缺失');
+  must(j.heroIco && j.monIco, '主角/怪物形象缺失');
+  must(j.stemFont >= 24 && j.optH >= 52, '题干或选项过小：stem=' + j.stemFont + ' opt=' + j.optH);
+  must(j.rows === 1, '选项未排成 1×4 横排（会挤掉动画高度）：行数=' + j.rows);
+  must(j.zq === 5 && j.zfx >= 7 && j.zhud >= 9 && j.zst === 1, 'z-index 栈不符合前后分层契约：' + [j.zst, j.zq, j.zfx, j.zhud].join('/'));
   must(j.timer === 0, '战斗界面出现倒计时文案');
-  return `横屏 ${j.w}×${j.h}｜舞台 ${j.stage}px + 题面 ${j.q}px｜云朵 ${j.clouds} 装饰 ${j.decor}｜主角+草地+怪物 ✓｜计时文案 ${j.timer}`;
+  return `横屏 ${j.w}×${j.h}｜动画带 ${j.q.t - j.hud}px（HUD底 ${j.hud} → 卡上 ${j.q.t}）｜天际线 ${j.city.t}~${j.city.b}｜主角 ${j.hero.t}~${j.hero.b}｜反派 ${j.mon.t}~${j.mon.b}｜舞台整屏 ${j.stage.w}×${j.stage.h}（radius ${j.stageRadius}·#bg 可见）｜题面居中底部 ${j.q.w}×${j.q.h}px（${j.bf}）｜动画可视 ${j.q.t - j.hud}px（占 ${Math.round((j.q.t - j.hud) / j.h * 100)}%）｜主角底 ${j.hero.b} ≤ 卡上 ${j.q.t}｜反派底 ${j.mon.b} ≤ 卡上 ${j.q.t}｜后层穿卡可见 ${j.behind}｜z栈 舞台${j.zst}/题面${j.zq}/特效${j.zfx}/HUD${j.zhud}｜特效层 ${j.fxw}px｜装饰 ${j.decorOp}｜题干 ${j.stemFont}px 选项 ${j.optH}px×${j.rows} 行`;
 });
 
 await S('22 攻击演出：弹道→命中→击退→伤害飘字', async () => {
@@ -502,7 +561,7 @@ await S('22 攻击演出：弹道→命中→击退→伤害飘字', async () =>
   await evl('(function(){App.go("battle");return 1})()'); await sleep(1200);
   const before = await evl('Battle.state().hp');
   let right = await evl('(function(){var S=Battle.state(),q=S.qs[S.i];return q&&q.k==="c"?String(q.ans):""})()');
-  for (let k = 0; k < 6 && right === ''; k++) { await evl('(function(){Battle.next();return 1})()'); await sleep(800); right = await evl('(function(){var S=Battle.state(),q=S.qs[S.i];return q&&q.k==="c"?String(q.ans):""})()'); }
+  for (let k = 0; k < 6 && right === ''; k++) { await tap('#bSkip'); await sleep(900); right = await evl('(function(){var S=Battle.state(),q=S.qs[S.i];return q&&q.k==="c"?String(q.ans):""})()'); }
   must(right !== '', '连续 7 题没有选择题，无法演攻击');
   await watchFx();
   for (let k = 0; k < 12; k++) {
@@ -512,6 +571,16 @@ await S('22 攻击演出：弹道→命中→击退→伤害飘字', async () =>
   }
   await sleep(500);
   const fx = await readFx();
+  const anchor = await evl(`(function(){var h=document.getElementById('bHero'),m=document.getElementById('bMonIco'),p=document.querySelector('.b-pop');
+    var rh=h.getBoundingClientRect(),rm=m.getBoundingClientRect();var rp=p?p.getBoundingClientRect():null;
+    return {lx:h.style.getPropertyValue('--lunge-x'),ly:h.style.getPropertyValue('--lunge-y'),
+      span:Math.round((rm.left+rm.width/2)-(rh.left+rh.width/2)),w:innerWidth,
+      gap:rp?Math.round(Math.abs((rp.left+rp.width/2)-(rm.left+rm.width/2))):-1,pop:p?p.textContent:''}})()`);
+  must(anchor.span > anchor.w * 0.45, `弹道未横穿全屏：主角到反派水平距离 ${anchor.span}px / 视口 ${anchor.w}px`);
+  must(/^\d+px$/.test(anchor.lx || '') && /^-?\d+px$/.test(anchor.ly || ''), '主角冲刺距离未动态化：' + JSON.stringify(anchor));
+  const gap = fx.popGap >= 0 ? fx.popGap : anchor.gap;
+  must(gap >= 0, '未采到伤害飘字位置');
+  must(gap <= 45, `飘字未锚定怪物受击点：水平偏差 ${gap}px`);
   await shot('31-battle-attack');
   const after = await evl('Battle.state().hp');
   await evl('(function(){if(window.__fx)window.__fx=null;Battle.leave();return 1})()'); await sleep(500);
@@ -522,7 +591,7 @@ await S('22 攻击演出：弹道→命中→击退→伤害飘字', async () =>
   must(fx.flash >= 1, '命中白闪未触发');
   must(fx.pop.some((t) => t.indexOf('-1') >= 0), '无伤害飘字：' + JSON.stringify(fx.pop));
   must(after === before - 1, `血量未按答案变化：${before}→${after}`);
-  return `冲刺 ${fx.atk}｜弹道 ${fx.shot} + 拖尾 ${fx.trail}｜爆星 ${fx.spark} 冲击圈 ${fx.boom} 白闪 ${fx.flash}｜飘字 ${fx.pop.join('/')}｜血 ${before}→${after}`;
+  return `冲刺 ${fx.atk}｜弹道 ${fx.shot} + 拖尾 ${fx.trail}｜横穿距离 ${anchor.span}px（占屏 ${Math.round(anchor.span / anchor.w * 100)}%）｜爆星 ${fx.spark} 冲击圈 ${fx.boom} 白闪 ${fx.flash}｜飘字 ${fx.pop.join('/')}（锚点偏差 ${gap}px）｜冲刺位移 ${anchor.lx}/${anchor.ly}｜血 ${before}→${after}`;
 });
 
 await S('23 存档双备份：原生文件落盘 + 导出文本', async () => {
@@ -581,12 +650,18 @@ await S('24 家长门：真点数字键盘解锁 + 弹框热区', async () => {
 });
 
 await S('25 闯关动画主题：三套打怪演出生效', async () => {
+  /* 单独跑这一步时可能还在家长锁外，先自行解锁（--only 25 也要能验） */
+  await evl('(function(){App.go("home");return 1})()'); await sleep(400);
+  await tap('#btnSettings'); await sleep(900);
+  if (await evl('(function(){return !document.getElementById("gLock").hidden})()')) { await type('#pinIn', '2580'); await tap('#pinOk'); await sleep(900); }
   await click('玩法', '#gTabs'); await sleep(700);
   const chips = await evl(`[].map.call(document.querySelectorAll('#gBody [data-seg="theme"]'),function(b){return b.getAttribute('data-v')}).join(',')`);
-  must(chips === 'classic,plant,ultra,robot', '主题选项不全：' + chips);
+  must(chips === 'plant,ultra,robot', '主题选项不全（经典小狐应已下线）：' + chips);
   const note = await evl(`(document.querySelector('.g-theme')||{}).textContent||''`);
   must(/主角/.test(note) && /弹道/.test(note), '主题说明未展示主角/弹道：' + note.slice(0, 40));
   const T = await evl('Battle.THEMES');
+  must(!T.classic, '经典主题未从主题表下线：' + Object.keys(T).join(','));
+  must(T.plant && T.ultra && T.robot, '三套主题定义不全：' + Object.keys(T).join(','));
   const picked = async (k) => { await evl(`(function(){var b=[].filter.call(document.querySelectorAll('#gBody [data-seg="theme"]'),function(x){return x.getAttribute('data-v')==='${k}'})[0];if(b)b.click();return !!b})()`); await sleep(500); };
   const log = [];
   for (const k of ['plant', 'ultra', 'robot']) {
@@ -596,20 +671,41 @@ await S('25 闯关动画主题：三套打怪演出生效', async () => {
     await evl('(function(){App.go("home");Battle.stop&&Battle.stop();return 1})()'); await sleep(400);
     await evl('(function(){Battle.open({subj:"chinese",mode:"quest",level:1,grade:Store.grade()});return 1})()');
     await evl('(function(){App.go("battle");return 1})()'); await sleep(1300);
-    const v = await evl(`({cls:document.getElementById('bStage').className,hero:(document.querySelector('.b-hero-emoji')||{}).textContent||'',mon:document.getElementById('bMonIco').textContent,mode:document.getElementById('bMode').textContent,decor:[].map.call(document.querySelectorAll('#bDecor i'),function(n){return n.textContent})})`);
+    const v = await evl(`({cls:document.getElementById('bStage').className,hero:(document.querySelector('.b-hero-emoji')||{}).textContent||'',
+      heroSvg:(document.querySelector('#bHero .b-hero-art svg.mc')||{className:{baseVal:''}}).className.baseVal,
+      heroNameTxt:(document.querySelector('#bHero .b-hero-name')||{}).textContent||'',
+      monSvg:(document.querySelector('#bMonIco svg.mc')||{className:{baseVal:''}}).className.baseVal,
+      monMecha:document.getElementById('bMon').classList.contains('mecha'),
+      city:!!document.querySelector('#bStage .b-sc-city svg.mc-city'),beams:document.querySelectorAll('#bStage .b-sc-beam').length,
+      heroName:(function(){var n=document.querySelector('.b-hero-name');return n?getComputedStyle(n).display:'none'})(),
+      monTop:Math.round(document.getElementById('bMon').getBoundingClientRect().top),
+      band:(function(){var q=document.querySelector('.b-q').getBoundingClientRect(),hd=document.querySelector('.b-hud').getBoundingClientRect();return Math.round(q.top-hd.bottom)})(),
+      heroVisible:(function(){var h=document.getElementById('bHero').getBoundingClientRect(),q=document.querySelector('.b-q').getBoundingClientRect();return h.bottom<=q.top+8})(),
+      monVisible:(function(){var m=document.getElementById('bMon').getBoundingClientRect(),q=document.querySelector('.b-q').getBoundingClientRect();return m.bottom<=q.top+8})(),
+      mon:document.getElementById('bMonIco').textContent,mode:document.getElementById('bMode').textContent,decor:[].map.call(document.querySelectorAll('#bDecor i'),function(n){return n.textContent})})`);
     must(new RegExp('th-' + k).test(v.cls), '主题 ' + k + ' 舞台类名未生效：' + v.cls);
-    must(v.hero === T[k].hero, '主题 ' + k + ' 主角未换：' + v.hero);
-    must(T[k].mons.indexOf(v.mon.trim()) >= 0, '主题 ' + k + ' 敌人牌面未换：' + v.mon);
+    if (T[k].heroArt) {
+      must(/^mc mc-(truck|scout)$/.test(v.heroSvg) && T[k].heroArt.indexOf(v.heroSvg.replace('mc mc-','')) >= 0, '主题 ' + k + ' 主角不是具名矢量机甲：' + v.heroSvg);
+      must(/[\u4e00-\u9fa5]{2,}/.test(v.heroNameTxt) && !/undefined/.test(v.heroNameTxt), '主题 ' + k + ' 主角名牌异常：' + v.heroNameTxt);
+      must(v.monMecha && /^mc (jet|drone|tyrant)$/.test(v.monSvg), '主题 ' + k + ' 反派不是矢量机甲：' + v.monSvg);
+      must(v.heroName === 'none' && v.monTop >= 42, '主题 ' + k + ' 名牌与顶栏冲突：heroName=' + v.heroName + ' monTop=' + v.monTop);
+      must(v.city === true && v.beams === 3, '主题 ' + k + ' 城市天际线/能量光柱缺失：city=' + v.city + ' beams=' + v.beams);
+      must(v.band >= 120 && v.heroVisible && v.monVisible, '主题 ' + k + ' 动画可视区不足：band=' + v.band + 'px hero=' + v.heroVisible + ' mon=' + v.monVisible);
+    } else {
+      must(v.hero === T[k].hero, '主题 ' + k + ' 主角未换：' + v.hero);
+      must(T[k].mons.indexOf(v.mon.trim()) >= 0, '主题 ' + k + ' 敌人牌面未换：' + v.mon);
+      must(!v.monMecha && !v.city, '主题 ' + k + ' 不应出现机甲层');
+    }
     must(v.mode.indexOf(T[k].n) >= 0, '主题 ' + k + ' HUD 未标注：' + v.mode);
     must(v.decor.some((d) => T[k].decor.indexOf(d) >= 0), '主题 ' + k + ' 场景装饰未换：' + v.decor.join(''));
     let right = await evl('(function(){var S=Battle.state(),q=S.qs[S.i];return q&&q.k==="c"?String(q.ans):""})()');
-    for (let i = 0; i < 6 && right === ''; i++) { await evl('(function(){Battle.next();return 1})()'); await sleep(800); right = await evl('(function(){var S=Battle.state(),q=S.qs[S.i];return q&&q.k==="c"?String(q.ans):""})()'); }
+    for (let i = 0; i < 6 && right === ''; i++) { await tap('#bSkip'); await sleep(900); right = await evl('(function(){var S=Battle.state(),q=S.qs[S.i];return q&&q.k==="c"?String(q.ans):""})()'); }
     await watchFx();
     let shotTxt = '';
     for (let i = 0; i < 10; i++) {
       await evl(`(function(){var o=document.querySelectorAll('#bBody .b-opt');if(o[${right}])o[${right}].click();return 1})()`);
       await sleep(120);
-      shotTxt = await evl(`[].map.call(document.querySelectorAll('.b-shot'),function(n){return n.textContent}).join('')`);
+      shotTxt = await evl(`(window.__fx&&window.__fx.shotTxt)||''`);
       if (shotTxt) break;
       if ((await readFx()).shot > 0) break;
     }
@@ -619,16 +715,276 @@ await S('25 闯关动画主题：三套打怪演出生效', async () => {
     else must(fx.shot >= 1, '主题 ' + k + ' 无弹道节点');
     await shot('35-battle-' + k);
     await evl('(function(){if(window.__fx)window.__fx=null;Battle.leave();return 1})()'); await sleep(600);
-    log.push(`${T[k].chip}${T[k].n}：主角${v.hero} 敌人${v.mon.trim()} 弹道${shotTxt || '⭐'} 特效${fx.spark}/${fx.boom}`);
+    log.push(`${T[k].chip}${T[k].n}：主角${v.hero} 敌人${v.mon.trim()} 弹道${shotTxt || '未捕获'} 特效${fx.spark}/${fx.boom}`);
   }
   /* 主题要随存档持久化：杀进程重启后仍是所选主题 */
   await evl('(function(){App.go("home");Store.setSettings({theme:"robot"});return 1})()'); await sleep(500);
   sh(['shell', 'am', 'force-stop', PKG]); await sleep(1200);
   sh(['shell', 'am', 'start', '-n', PKG + '/.MainActivity']); await sleep(2600); await reconnect();
   const back = await evl('(function(){return Store.settings().theme})()');
-  await evl('(function(){Store.setSettings({theme:"classic"});Store.backupNow&&Store.backupNow();return 1})()'); await sleep(400);
+  await evl('(function(){App.go("home");Store.setSettings({theme:"plant"});Store.backupNow&&Store.backupNow();return 1})()'); await sleep(400);
   must(back === 'robot', '重启后主题未保持：' + back);
-  return log.join('｜') + `｜重启后主题=${back}`;
+  /* 老存档兼容：把 theme 写成已下线的 classic，重启后应自动迁移到 plant 而不是崩 */
+  await evl('(function(){var d=JSON.parse(localStorage.getItem("answergate_quest_v5"));Object.keys(d.data).forEach(function(k){d.data[k].settings.theme="classic"});localStorage.setItem("answergate_quest_v5",JSON.stringify(d));return 1})()');
+  sh(['shell', 'am', 'force-stop', PKG]); await sleep(1200);
+  sh(['shell', 'am', 'start', '-n', PKG + '/.MainActivity']); await sleep(2600); await reconnect();
+  const mig = await evl('Store.settings().theme');
+  must(mig === 'plant', '老存档 classic 主题未迁移到 plant：' + mig);
+  await evl('(function(){Store.backupNow&&Store.backupNow();return 1})()'); await sleep(300);
+  return log.join('｜') + `｜重启后主题=${back}｜老档 classic→${mig}`;
+});
+/* ---------- 26. 各题型控件不溢出（半透明浮层改版后必须重测） ---------- */
+await S('26 一屏可用：四学科各题型的控件都在屏内且热区≥40px', async () => {
+  const bad = [], seen = {};
+  const measure = async (tag) => {
+    const m = await evl(`(function(){
+      var Sx=Battle.state();if(!Sx)return {none:1};
+      var q=Sx.qs[Sx.i];
+      var ns=[].slice.call(document.querySelectorAll('#bBody button,#bBody .b-opt,#bTools button,.b-judge button,.b-over button'));
+      var H=innerHeight,W=innerWidth,out=[];
+      ns.forEach(function(n){var r=n.getBoundingClientRect();if(!r.width)return;
+        if(r.bottom>H-2||r.top<0||r.right>W-2||r.left<0)out.push(((n.textContent||'').trim().slice(0,5))+'@'+Math.round(r.top)+'-'+Math.round(r.bottom));});
+      var hs=ns.map(function(n){return Math.round(n.getBoundingClientRect().height)}).filter(function(v){return v>0});
+      return {k:q&&q.k?q.k:'?',n:ns.length,out:out,minH:hs.length?Math.min.apply(null,hs):0};
+    })()`);
+    if (m.none) return null;
+    if (m.k !== '?') seen[m.k] = (seen[m.k] || 0) + 1;
+    if (m.n === 0) bad.push(`${tag} 没有可点控件`);
+    if (m.out.length) bad.push(`${tag}/${m.k} 控件溢出：${m.out.slice(0, 3).join(' ')}`);
+    if (m.minH && m.minH < 40) bad.push(`${tag}/${m.k} 最小热区 ${m.minH}px < 40`);
+    return m;
+  };
+  for (const subj of ['chinese', 'math', 'english', 'general']) {
+    await evl('(function(){App.go("home");Battle.leave();return 1})()'); await sleep(400);
+    await evl(`(function(){Battle.open({subj:"${subj}",mode:"quest",level:2,grade:Store.grade()});return 1})()`);
+    await evl('(function(){App.go("battle");return 1})()'); await sleep(1200);
+    for (let i = 0; i < 9; i++) {
+      const m = await measure(subj);
+      if (!m) break;
+      if (i === 0) await shot('36-q-' + subj);
+      if (i === 0 && (m.k === 'c' || m.k === 'j')) {   /* 首题验一次答错解析面板 */
+        await evl(`(function(){var o=document.querySelectorAll('#bBody .b-opt');var Sx=Battle.state(),q=Sx.qs[Sx.i];var right=Number(q.ans);
+          for(var t=0;t<o.length;t++){if(t!==right)o[t].click();}return o.length})()`); await sleep(700);
+        const w = await evl(`(function(){var ns=[].slice.call(document.querySelectorAll('.b-judge button,#bBody button'));var H=innerHeight,out=[];
+          ns.forEach(function(n){var r=n.getBoundingClientRect();if(r.width&&r.bottom>H-2)out.push(((n.textContent||'').trim().slice(0,5))+'@'+Math.round(r.bottom))});
+          var jd=document.querySelector('.b-judge');
+          return {out:out,txt:jd?jd.textContent.replace(/\s+/g,' ').slice(0,30):''}})()`);
+        if (w.out.length) bad.push(`${subj}/${m.k} 答错解析溢出：${w.out.slice(0, 3).join(' ')}`);
+        if (/undefined|null/.test(w.txt)) bad.push(`${subj}/${m.k} 解析出现 undefined：${w.txt}`);
+        await shot('37-wrong-' + subj);
+        await sleep(1500);
+      }
+      const prev = await evl('(function(){return Battle.state()?Battle.state().i:-1})()');
+      if (prev < 0) break;
+      await tap('#bSkip'); await sleep(650);
+      let now = prev, tries = 0;
+      while (now === prev && tries++ < 4) { await sleep(600); now = await evl('(function(){return Battle.state()?Battle.state().i:-1})()'); }
+      if (now < 0 || now === prev) break;
+    }
+    await evl('(function(){App.go("home");Battle.leave();return 1})()'); await sleep(300);
+  }
+  must(!bad.length, '控件溢出/过小/文案异常：\n    ' + bad.slice(0, 8).join('\n    '));
+  /* 数字键盘整块校验：必须 13 个键全在屏内，键盘底 ≤ 视口底 - 2，卡片未裁切 */
+  await evl('(function(){App.go("home");Battle.leave();return 1})()'); await sleep(400);
+  await evl('(function(){Battle.open({subj:"math",mode:"quest",level:2,grade:Store.grade()});return 1})()');
+  await evl('(function(){App.go("battle");return 1})()'); await sleep(1200);
+  let num = null;
+  for (let k = 0; k < 7 && !num; k++) {
+    num = await evl(`(function(){var Sx=Battle.state();if(!Sx)return null;var q=Sx.qs[Sx.i];if(!q||q.k!=='i')return null;
+      var qe=document.getElementById('bQ'), keys=[].slice.call(document.querySelectorAll('#bBody .b-key'));
+      var qr=qe.getBoundingClientRect(), H=innerHeight, W=innerWidth;
+      var outside=keys.filter(function(b){var r=b.getBoundingClientRect();return !r.width||r.bottom>H-2||r.top<0||r.right>W-2||r.left<0});
+      var hs=keys.map(function(b){return Math.round(b.getBoundingClientRect().height)});
+      var pad=document.querySelector('#bBody .b-num-pad'), view=document.querySelector('#bBody .b-num-view');
+      return {keys:keys.length, out:outside.length, minH:hs.length?Math.min.apply(null,hs):0,
+        cardH:Math.round(qr.height), cardB:Math.round(qr.bottom), padB:pad?Math.round(pad.getBoundingClientRect().bottom):0,
+        padT:pad?Math.round(pad.getBoundingClientRect().top):0, viewW:view?Math.round(view.getBoundingClientRect().width):0,
+        band:Math.round((qr.top-document.querySelector('.b-hud').getBoundingClientRect().bottom)), numCls:qe.classList.contains('num-q')};})()`);
+    if (!num) { await tap('#bSkip'); await sleep(850); }
+  }
+  must(num, '连续 8 题没有口算/填空题，无法校验数字键盘');
+  must(num.numCls, '数字键盘题型未给卡片加 num-q 类');
+  must(num.keys === 13, '数字键盘键数不对：' + num.keys);
+  must(num.out === 0, '数字键盘有 ' + num.out + ' 个键在屏幕外');
+  must(num.padB <= 391 && num.cardB <= 392, '数字键盘底部被裁切：pad底 ' + num.padB + ' 卡底 ' + num.cardB + ' / 393');
+  must(num.cardB - num.padB <= 12, '数字键盘底部贴边被裁：留白仅 ' + (num.cardB - num.padB) + 'px');
+  must(num.minH >= 40, '数字键盘键高不足：' + num.minH + 'px');
+  await shot('36-num-keypad');
+  await evl('(function(){App.go("home");Battle.leave();return 1})()'); await sleep(300);
+  const kinds = Object.keys(seen).sort();
+  must(kinds.length >= 4, `题型覆盖不足（仅 ${kinds.join('/')}），需至少 4 种`);
+  return `四学科遍历 ${Object.values(seen).reduce((a, b) => a + b, 0)} 题·题型 ${kinds.map((k) => k + '×' + seen[k]).join(' ')}｜控件全在屏内·热区≥40px·答错解析无 undefined｜数字键盘 ${num.keys} 键全在屏内（键高 ${num.minH}px·键盘底 ${num.padB}·卡底 ${num.cardB}·留白 ${num.cardB - num.padB}px·动画带 ${num.band}px）`;
+});
+
+/* 一加15 极矮横屏（792×363）：数字键盘 13 键必须全在屏内，不得被 100dvh 偏差或 overflow:hidden 裁掉 */
+await S('26b 一加15 792×363 极矮横屏数字键盘', async () => {
+  await send('Emulation.setDeviceMetricsOverride', { width: 792, height: 363, deviceScaleFactor: 3, mobile: true });
+  await sleep(800);
+  await evl('(function(){Battle.open({subj:"math",mode:"quest",level:1,grade:1,mod:"calc",count:8});App.go("battle");return 1})()');
+  await sleep(1200);
+  let k = null;
+  for (let t = 0; t < 8 && !k; t++) {
+    k = await evl(`(function(){var Sx=Battle.state();if(!Sx)return null;var q=Sx.qs[Sx.i];if(!q||q.k!=='i')return null;
+      var keys=[].slice.call(document.querySelectorAll('#bBody .b-key')), qe=document.getElementById('bQ');
+      var H=innerHeight, W=innerWidth, rs=keys.map(function(b){return b.getBoundingClientRect()});
+      var out=rs.filter(function(r){return !r.width||r.bottom>H-2||r.top<0||r.right>W-2||r.left<0});
+      return {keys:keys.length,out:out.length,minH:Math.round(Math.min.apply(null,rs.map(function(r){return r.height}))),
+        maxB:Math.round(Math.max.apply(null,rs.map(function(r){return r.bottom}))),
+        cardB:Math.round(qe.getBoundingClientRect().bottom),H:H,W:W,stageH:Math.round(document.getElementById('stage').getBoundingClientRect().height)};})()`);
+    if (!k) { await tap('#bSkip'); await sleep(850); }
+  }
+  must(k, '连续 8 题没有口算/填空题，无法校验一加15 键盘');
+  must(k.keys === 13, '一加15 数字键盘键数不对：' + k.keys);
+  must(k.out === 0, '一加15 数字键盘有 ' + k.out + ' 个键在屏幕外');
+  must(k.stageH <= k.H + 2, '一加15 #stage 超出可视视口：' + k.stageH + ' / ' + k.H);
+  must(k.cardB <= k.H - 2, '一加15 题面卡底部被裁：' + k.cardB + ' / ' + k.H);
+  must(k.minH >= 38, '一加15 数字键盘键高不足：' + k.minH + 'px');
+  await shot('37-oneplus15-num-keypad');
+  await evl('(function(){App.go("home");Battle.leave();return 1})()'); await sleep(300);
+  return `${k.W}×${k.H}｜13 键全在屏内｜键高 ${k.minH}px·键底 ${k.maxB}·卡底 ${k.cardB}·#stage ${k.stageH}`;
+});
+
+await S('27 平板 1280×800 版式：浮层比例与控件可见性', async () => {
+  await send('Emulation.setDeviceMetricsOverride', { width: 1280, height: 800, deviceScaleFactor: 2, mobile: true });
+  await sleep(1000);
+  await evl('(function(){App.go("home");return 1})()'); await sleep(400);
+  await evl('(function(){Battle.open({subj:"chinese",mode:"quest",level:1,grade:Store.grade()});App.go("battle");return 1})()'); await sleep(1300);
+  const t = await evl(`(function(){
+    var R=function(e){var r=e.getBoundingClientRect();return {l:Math.round(r.left),t:Math.round(r.top),r:Math.round(r.right),b:Math.round(r.bottom),w:Math.round(r.width),h:Math.round(r.height)}};
+    var st=R(document.getElementById('bStage')), qe=document.querySelector('.b-q'), q=R(qe);
+    var mon=R(document.getElementById('bMon')), her=R(document.getElementById('bHero')), fx=R(document.getElementById('bFx'));
+    var opts=[].slice.call(document.querySelectorAll('#bBody .b-opt'));
+    var rows={};opts.forEach(function(o){rows[Math.round(o.getBoundingClientRect().top)]=1});
+    var out=[];[].slice.call(document.querySelectorAll('#bBody button')).forEach(function(b){var r=b.getBoundingClientRect();
+      if(r.width&&(r.bottom>innerHeight-2||r.right>innerWidth-2||r.top<0||r.left<0))out.push((b.textContent||'').trim().slice(0,5));});
+    return {vp:[innerWidth,innerHeight],st:st,q:q,mon:mon,her:her,fxw:fx.w,ratio:+(q.w/innerWidth).toFixed(3),
+      rows:Object.keys(rows).length,optH:opts.length?Math.round(opts[0].getBoundingClientRect().height):0,
+      bf:(getComputedStyle(qe).backdropFilter||getComputedStyle(qe).webkitBackdropFilter||'none'),out:out};
+  })()`);
+  await shot('38-battle-tablet');
+  await evl('(function(){Battle.leave();return 1})()'); await sleep(400);
+  /* 极矮横屏：一加15 竖屏 1272×2772 / density 3.5 ≈ 792×363 CSS 横屏，验数字键盘与选项整块可见 */
+  await send('Emulation.setDeviceMetricsOverride', { width: 792, height: 363, deviceScaleFactor: 3.5, mobile: true });
+  await sleep(1000);
+  await evl('(function(){App.go("home");Battle.leave();return 1})()'); await sleep(400);
+  await evl('(function(){Battle.open({subj:"math",mode:"quest",level:2,grade:Store.grade()});return 1})()');
+  await evl('(function(){App.go("battle");return 1})()'); await sleep(1300);
+  let sh = null;
+  for (let k = 0; k < 7 && !sh; k++) {
+    sh = await evl(`(function(){var Sx=Battle.state();if(!Sx)return null;var q=Sx.qs[Sx.i];if(!q||q.k!=='i')return null;
+      var keys=[].slice.call(document.querySelectorAll('#bBody .b-key')), H=innerHeight, W=innerWidth;
+      var qr=document.getElementById('bQ').getBoundingClientRect();
+      var out=keys.filter(function(b){var r=b.getBoundingClientRect();return !r.width||r.bottom>H-2||r.top<0||r.right>W-2||r.left<0});
+      var hs=keys.map(function(b){return Math.round(b.getBoundingClientRect().height)});
+      return {vp:W+'x'+H, n:keys.length, out:out.length, minH:hs.length?Math.min.apply(null,hs):0,
+        cardT:Math.round(qr.top), cardB:Math.round(qr.bottom), padB:Math.round(document.querySelector('.b-num-pad').getBoundingClientRect().bottom),
+        band:Math.round(qr.top-document.querySelector('.b-hud').getBoundingClientRect().bottom)};})()`);
+    if (!sh) { await tap('#bSkip'); await sleep(900); }
+  }
+  await shot('38b-battle-short-792x363');
+  await evl('(function(){App.go("home");Battle.leave();return 1})()'); await sleep(400);
+  await send('Emulation.clearDeviceMetricsOverride', {}); await sleep(900);
+  const back = await evl('innerWidth + "x" + innerHeight');
+  must(sh && sh.vp === '792x363', '极矮屏 792×363 未模拟成功：' + JSON.stringify(sh));
+  must(sh.out === 0, '一加15 口径 792×363 下数字键盘有 ' + sh.out + ' 个键在屏外');
+  must(sh.padB <= 361 && sh.cardB <= 362, '一加15 口径下数字键盘底部被裁：pad底 ' + sh.padB + ' 卡底 ' + sh.cardB + ' / 363');
+  must(sh.cardB - sh.padB <= 12, '一加15 口径下键盘底部无留白：' + (sh.cardB - sh.padB) + 'px');
+  must(sh.minH >= 38, '一加15 口径下键高不足：' + sh.minH + 'px');
+  must(sh.band >= 90, '一加15 口径下动画带被压没：' + sh.band + 'px');
+  must(t.vp[0] === 1280 && t.vp[1] === 800, '视口模拟未生效：' + JSON.stringify(t.vp));
+  must(t.st.w === 1280 && t.st.h === 800 && t.st.l === 0 && t.st.t === 0, '平板上舞台未整屏出血：' + JSON.stringify(t.st));
+  must(t.q.w >= 700 && t.q.w <= 800, '平板题面宽度未受 780px 上限约束：' + t.q.w);
+  must(t.q.h <= 800 * 0.42, '平板题面过高：' + t.q.h);
+  must(Math.abs((t.q.l + t.q.r) / 2 - 640) <= 10, '平板题面未居中：中心 ' + Math.round((t.q.l + t.q.r) / 2));
+  must(800 - t.q.b <= 12, '平板题面未贴底：bottom=' + t.q.b);
+  must(t.her.b <= t.q.t + 8, '平板上主角被题面盖住：' + t.her.b + ' vs ' + t.q.t);
+  must(t.mon.b <= t.q.t + 8, '平板上反派被题面盖住：' + t.mon.b + ' vs ' + t.q.t);
+  must(t.fxw === 1280, '平板特效层未铺满：' + t.fxw);
+  must(t.out.length === 0, '平板上有控件溢出：' + t.out.join(','));
+  must(t.optH >= 54, '平板选项过小：' + t.optH);
+  must(back === '802x393', '解除模拟后视口未复原：' + back);
+  return `1280×800｜舞台 ${t.st.w}×${t.st.h}｜题面居中底部 ${t.q.w}×${t.q.h}px（占 ${Math.round(t.ratio * 100)}%，${t.bf}）｜题面上边 ${t.q.t}（动画可视 ${t.q.t - 44}px），主角底 ${t.her.b} / 反派底 ${t.mon.b} 均在卡上｜特效层 ${t.fxw}px｜选项 ${t.optH}px×${t.rows} 行｜溢出控件 ${t.out.length}｜极矮屏792×363数字键盘 ${sh.n}键全在屏内（键 ${sh.minH}px·键盘底 ${sh.padB}·留白 ${sh.cardB - sh.padB}·动画带 ${sh.band}px）｜复原 ${back}`;
+});
+
+await S('28 机甲矢量演出：五态动画 + 天际线 + 帧率', async () => {
+  await evl('(function(){App.go("home");return 1})()'); await sleep(400);
+  await evl('(function(){Store.setSettings({theme:"robot"});return 1})()'); await sleep(300);
+  await evl('(function(){Battle.open({subj:"chinese",mode:"quest",level:1,grade:Store.grade()});return 1})()');
+  await evl('(function(){App.go("battle");return 1})()'); await sleep(1400);
+  const idle = await evl(`(function(){
+    var h=document.querySelector('#bHero .b-hero-art svg.mc'), m=document.querySelector('#bMonIco svg.mc');
+    var ch=document.querySelector('#bHero .mc-core'), db=document.querySelector('#bMonIco .mc-debris');
+    var rh=h?h.getBoundingClientRect():{width:0,height:0}, rm=m?m.getBoundingClientRect():{width:0,height:0};
+    return {hAnim:h?getComputedStyle(h).animationName:'',mAnim:m?getComputedStyle(m).animationName:'',
+      core:ch?getComputedStyle(ch).animationName:'',debrisOp:db?getComputedStyle(db).opacity:'none',
+      hw:Math.round(rh.width),hh:Math.round(rh.height),mw:Math.round(rm.width),mh:Math.round(rm.height),
+      eyes:document.querySelectorAll('#bMonIco [data-p="eye"]').length,parts:document.querySelectorAll('#bMonIco .mc-debris > *').length,
+      cityW:Math.round((document.querySelector('.b-sc-city')||{getBoundingClientRect:function(){return{width:0}}}).getBoundingClientRect().width),
+      cityH:Math.round((document.querySelector('.b-sc-city')||{getBoundingClientRect:function(){return{height:0}}}).getBoundingClientRect().height),
+      beams:[].map.call(document.querySelectorAll('.b-sc-beam'),function(b){return Math.round(b.getBoundingClientRect().width)}),
+      hAnim2:h?getComputedStyle(h).animationName:''}})()`);
+  must(/mcIdle/.test(idle.hAnim) && /mcIdle/.test(idle.mAnim), '待机态动画未生效：hero=' + idle.hAnim + ' mon=' + idle.mAnim);
+  must(/mcPulse/.test(idle.core), '能量核脉冲未生效：' + idle.core);
+  must(idle.debrisOp === '0', '待机时击破零件不应可见：opacity=' + idle.debrisOp);
+  must(idle.hw >= 80 && idle.hh >= 100, '主角机甲尺寸过小：' + idle.hw + '×' + idle.hh);
+  must(idle.mw >= 80 && idle.mh >= 60, '反派机甲尺寸过小：' + idle.mw + '×' + idle.mh);
+  must(idle.eyes === 1 && idle.parts === 5, '机甲部件结构不全：eyes=' + idle.eyes + ' parts=' + idle.parts);
+  must(idle.cityW >= 800 && idle.cityH > 60, '天际线未铺满舞台：' + idle.cityW + '×' + idle.cityH);
+  must(idle.beams.length === 3 && idle.beams.every((w) => w > 40), '能量光柱异常：' + idle.beams.join(','));
+  await shot('39-mecha-idle');
+  /* 帧率：连续答对期间采样 rAF */
+  await evl('(function(){window.__fps=0;window.__t0=performance.now();(function L(){window.__fps++;requestAnimationFrame(L)})();return 1})()');
+  let right = await evl('(function(){var S=Battle.state(),q=S.qs[S.i];return q&&q.k==="c"?String(q.ans):""})()');
+  for (let k = 0; k < 8 && right === ''; k++) { await tap('#bSkip'); await sleep(900); right = await evl('(function(){var S=Battle.state(),q=S.qs[S.i];return q&&q.k==="c"?String(q.ans):""})()'); }
+  must(right !== '', '找不到选择题，无法演机甲五态');
+  /* 冲刺/变形态 */
+  const atk = await evl(`(function(){var h=document.getElementById('bHero'),m=document.getElementById('bMon');
+    h.classList.add('atk');m.classList.add('hit');
+    var a=getComputedStyle(document.querySelector('#bHero .b-hero-art svg.mc')).animationName;
+    var b=getComputedStyle(document.querySelector('#bMonIco svg.mc')).animationName;
+    var c=getComputedStyle(document.querySelector('#bHero .mc-core')).animationName;
+    h.classList.remove('atk');m.classList.remove('hit');return {hero:a,mon:b,core:c}})()`);
+  must(/mcForm/.test(atk.hero), '冲刺/变形态未接管主角动画：' + atk.hero);
+  must(/mcCoreRush|mcPulse/.test(atk.core), '冲刺时能量核未加强：' + atk.core);
+  must(/mcHit/.test(atk.mon), '受击态未接管反派动画：' + atk.mon);
+  /* 举盾挑衅（答错不结束） */
+  await evl(`(function(){var o=document.querySelectorAll('#bBody .b-opt');var S=Battle.state(),q=S.qs[S.i];var r=Number(q.ans);
+    for(var t=0;t<o.length;t++){if(t!==r)o[t].click();}return 1})()`);
+  let tn = { cls: '' };
+  for (let t = 0; t < 8; t++) {
+    await sleep(90);
+    tn = await evl(`(function(){var m=document.getElementById('bMon');
+      return {cls:m.className,anim:getComputedStyle(document.querySelector('#bMonIco svg.mc')).animationName,run:Battle.running(),shield:getComputedStyle(document.querySelector('.b-shield')).opacity}})`);
+    if (/taunt/.test(tn.cls)) break;
+  }
+  must(/taunt/.test(tn.cls), '答错未触发反派举盾：' + tn.cls + ' 盾透明度 ' + tn.shield);
+  must(tn.run === true, '答错后游戏意外结束');
+  /* 击破态：连续答对直到击杀，采零件飞散 */
+  let boom = { die: false };
+  for (let k = 0; k < 10 && !boom.die; k++) {
+    await evl(`(function(){var o=document.querySelectorAll('#bBody .b-opt');if(o[${right}])o[${right}].click();return 1})()`);
+    for (let t = 0; t < 14; t++) {
+      await sleep(120);
+      boom = await evl(`(function(){var m=document.getElementById('bMon');if(!m.classList.contains('die'))return {die:false};
+        var db=document.querySelector('#bMonIco .mc-debris');var cs=getComputedStyle(document.querySelector('#bMonIco svg.mc'));
+        var p=db?db.querySelector('*'):null;
+        return {die:true,op:db?getComputedStyle(db).opacity:'none',brk:cs.animationName,fly:p?getComputedStyle(p).animationName:''}})()`);
+      if (boom.die) break;
+    }
+    if (!boom.die) {
+      right = await evl('(function(){var S=Battle.state(),q=S.qs[S.i];return q&&q.k==="c"?String(q.ans):""})()');
+      if (right === '') { await tap('#bSkip'); await sleep(900); right = await evl('(function(){var S=Battle.state(),q=S.qs[S.i];return q&&q.k==="c"?String(q.ans):""})()'); }
+    }
+  }
+  const fps = await evl('Math.round(window.__fps*1000/(performance.now()-window.__t0))');
+  must(boom.die, '连续答对 10 次仍未击破反派（击破态无法验证）');
+  must(parseFloat(boom.op) > 0, '击破时零件未炸开：opacity=' + boom.op);
+  must(/mcBreak/.test(boom.brk), '击破时机体未解体：' + boom.brk);
+  must(/mcFly/.test(boom.fly), '零件飞散动画未启动：' + boom.fly);
+  await shot('40-mecha-boom');
+  must(fps >= 20, '全屏磨砂 + 机甲动画下帧率过低：' + fps + 'fps');
+  await evl('(function(){Battle.leave();App.go("home");return 1})()'); await sleep(400);
+  return `主角 ${idle.hw}×${idle.hh}｜反派 ${idle.mw}×${idle.mh}｜部件 目镜${idle.eyes} 零件${idle.parts}｜天际线 ${idle.cityW}×${idle.cityH}｜光柱 ${idle.beams.join('/')}px｜五态 mcIdle→mcForm(${atk.hero})→mcHit(${atk.mon})→mcTaunt→mcBreak+${boom.fly}｜零件炸开 opacity ${boom.op}｜帧率 ${fps}fps`;
 });
 
 console.log('\n======== v6 模拟器/真机验收（FRD 口径） ========');

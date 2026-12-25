@@ -90,6 +90,14 @@
     if (booted) return; booted = true;
     try { Store.all(); } catch (e) { U.toast('存档读取异常，已重建'); }
     try { Voice.probe(); } catch (e) {}
+    /* WebView 自动播放策略：首次触摸时解锁 AudioContext，避免音效/BGM 静音 */
+    var unlockOnce = function () {
+      try { Sound.unlock(); } catch (e) {}
+      document.removeEventListener('pointerdown', unlockOnce);
+      document.removeEventListener('touchstart', unlockOnce);
+    };
+    document.addEventListener('pointerdown', unlockOnce, { passive: true });
+    document.addEventListener('touchstart', unlockOnce, { passive: true });
     bind();
     App.go('home', true);
     var splash = document.getElementById('splash');

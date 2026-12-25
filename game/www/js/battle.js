@@ -46,16 +46,17 @@
       '    <div class="b-mon-shadow"></div>' +
       '    <div class="b-mon-tip" id="bMonTip">答对一题就能攻击一次！</div>' +
       '  </div>' +
-      '  <div class="b-flash" id="bFlash"></div>' +
-      '  <div class="b-fx" id="bFx"></div>' +
       '</div>' +
-      '<div class="b-q">' +
+      '<div class="b-q" id="bQ">' +
       '  <div class="b-tag" id="bTag"></div>' +
       '  <div class="b-stem" id="bStem"></div>' +
       '  <div class="b-tools" id="bTools"></div>' +
       '  <div class="b-body" id="bBody"></div>' +
       '  <div class="b-judge" id="bJudge" hidden></div>' +
-      '</div>';
+      '</div>' +
+      /* 特效层/白闪层脱离 .b-stage 的层叠上下文，压在题面之上（弹道·爆星·飘字·飞币可横穿整屏） */
+      '<div class="b-flash" id="bFlash"></div>' +
+      '<div class="b-fx" id="bFx"></div>';
     bind();
   }
 
@@ -64,8 +65,9 @@
     el.quit = $('bQuit'); el.count = $('bCount'); el.mode = $('bMode'); el.bar = $('bBar');
     el.who = $('bWho'); el.mon = $('bMon'); el.monName = $('bMonName'); el.monHp = $('bMonHp');
     el.monIco = $('bMonIco'); el.monTip = $('bMonTip'); el.hero = $('bHero'); el.fx = $('bFx');
-    el.stage = $('bStage'); el.decor = $('bDecor'); el.flash = $('bFlash');
+    el.decor = $('bDecor'); el.flash = $('bFlash');
     el.heroImg = $('bHeroImg'); el.heroName = $('bHeroName');
+    el.q = $('bQ');
     el.tag = $('bTag'); el.stem = $('bStem'); el.tools = $('bTools'); el.body = $('bBody'); el.judge = $('bJudge');
     U.on(el.quit, 'click', function () { Sound.sfx('tap'); leave(); });
   }
@@ -102,7 +104,7 @@
     paintHero(p);
     paintScene();
     el.mode.textContent = (mode === 'quest' ? CONTENT.levelName(subj, level) : ({ free: '自由练习', spec: '专项练习', redo: '错题重打' }[mode] || '练习')) +
-      (TH().key === 'classic' ? '' : ' · ' + TH().chip + TH().n);
+      ' · ' + TH().chip + TH().n;
     Sound.bgm && Sound.bgm('battle');
     render();
     return true;
@@ -113,9 +115,16 @@
     S.hp = S.mon ? S.mon.hp : 0;
     if (!S.hp) { S.mi = 0; S.mon = S.mons[0]; S.hp = S.mon.hp; }
     S.ico = monIco(S.mon, S.mi);
-    el.monIco.textContent = S.ico;
+    var ma = monArt(S.mon, S.mi);
+    if (ma && typeof Mecha !== 'undefined' && Mecha.has(ma)) {
+      el.monIco.innerHTML = Mecha.svg(ma);            /* 矢量机甲（五态由 CSS 驱动） */
+      el.mon.classList.add('mecha');
+    } else {
+      el.monIco.textContent = S.ico;
+      el.mon.classList.remove('mecha');
+    }
     el.mon.classList.remove('die');
-    el.monName.textContent = S.mon.name;
+    el.monName.textContent = monLabel(S.mon, S.mi);
     el.monTip.textContent = S.mon.boss ? 'BOSS！多点几下定能打过！' : '答对一题就能攻击一次！';
     el.mon.classList.toggle('boss', !!S.mon.boss);
     paintHp();
@@ -123,7 +132,7 @@
       el.mon.classList.remove('b-mon-spawn'); void el.mon.offsetWidth;
       el.mon.classList.add('b-mon-spawn');
       Sound.sfx(S.mon.boss ? 'boss' : 'spawn');
-      pop(S.ico + ' ' + S.mon.name + ' 出现！', 0, -60, '#FF9F2E');
+      pop((ma ? '⚔️ ' : S.ico + ' ') + monLabel(S.mon, S.mi) + ' 出现！', 0, -60, '#FF9F2E');
       if (S.mon.boss && el.stage) { el.stage.classList.add('bossin'); setTimeout(function () { el.stage.classList.remove('bossin'); }, 700); }
     }
   }
@@ -132,7 +141,7 @@
     var total = S.mon.hp || 1;
     el.monHp.style.width = Math.max(0, S.hp / total * 100) + '%';
     var done = S.i + (LOCK ? 1 : 0);
-    el.count.textContent = Math.min(done + (LOCK ? 0 : 0), S.target) + ' / ' + S.target;
+    el.count.textContent = Math.min(done, S.target) + ' / ' + S.target;
     el.bar.style.width = (S.i / S.target * 100) + '%';
   }
 
@@ -148,20 +157,39 @@
   /* ===== 闯关动画主题（家长设置 → 玩法 → 闯关动画）===== */
   /* 每套主题换的是「打怪演出」：主角形象、敌人牌面、弹道符号、场景配色、命中特效与击杀台词 */
   var THEMES = {
-    classic: { key: 'classic', n: '经典之门', chip: '🚪', hero: '', mons: null, boss: '', shot: ['⭐', '🔥', '⚡'],
-      decor: null, cloud: '', fx: ['#FFD166', '#5BE0A8', '#6FE3FF', '#FF9F2E'], ko: '被打跑啦！' },
     plant: { key: 'plant', n: '植物大战僵尸', chip: '🌻', hero: '🌻', mons: ['🧟', '🧟‍♂️', '🧟‍♀️', '🧟'], boss: '🧟‍♂️',
       shot: ['🟢', '🌻', '☀️'], decor: ['🌿', '🍄', '🌷', '🪴', '🌼', '🍃'], cloud: '🌤️',
       fx: ['#8CE99A', '#FFD166', '#69DB7C', '#FF9F2E'], ko: '被豌豆打倒，化成肥料啦！' },
     ultra: { key: 'ultra', n: '奥特曼大战怪兽', chip: '🦸', hero: '🦸', mons: ['👾', '🛸', '🦖', '🐙'], boss: '🐉',
       shot: ['✨', '💥', '🌟'], decor: ['🏙️', '🌃', '🛰️', '🌆', '⚡', '🌙'], cloud: '🌙',
       fx: ['#6FE3FF', '#FFD166', '#FFFFFF', '#9F7CFF'], ko: '被光之光线打回宇宙啦！' },
-    robot: { key: 'robot', n: '大战变形金刚', chip: '🤖', hero: '🤖', mons: ['👾', '🛸', '⚙️', '🦾'], boss: '🛸',
+    robot: { key: 'robot', n: '大战变形金刚', chip: '🤖', hero: '🤖', mons: ['✈️', '🛸', '⚙️', '🦾'], boss: '👿',
       shot: ['🚀', '💥', '⚙️'], decor: ['⚙️', '🔩', '🔧', '💾', '🔋', '🛞'], cloud: '🛰️',
-      fx: ['#FFB84D', '#C0C8D8', '#6FE3FF', '#FF7A6B'], ko: '被打得零件乱飞！' }
+      fx: ['#FFB84D', '#C0C8D8', '#6FE3FF', '#FF7A6B'], ko: '被打得零件乱飞！',
+      /* 原创矢量机甲（mecha.js）：主角两套轮换、反派小兵两类、BOSS 一套，舞台带钢铁城市天际线 */
+      city: true, heroArt: ['truck', 'scout'], heroNames: ['重卡首领', '甲壳虫侦察兵'],
+      monArt: ['jet', 'drone', 'jet', 'drone'], monNames: ['喷气战机兵', '齿轮无人机', '红灰战机', '齿轮巡哨'], bossArt: 'tyrant', bossName: '紫灰反派首领' }
   };
   /** 当前动画主题（读家长设置，未设置时用经典） */
-  function TH() { var k = (Store.settings() || {}).theme || 'classic'; return THEMES[k] || THEMES.classic; }
+  function TH() { var k = (Store.settings() || {}).theme; return THEMES[k] || THEMES.plant; }
+  /** 机甲矢量形象：只有配置了 art 的主题（robot）走内联 SVG，其它主题仍是 emoji */
+  function monArt(m, mi) {
+    var t = TH();
+    if (!t.monArt) return '';
+    return (m && m.boss && t.bossArt) ? t.bossArt : t.monArt[(mi || 0) % t.monArt.length];
+  }
+  /** 反派名牌：机甲主题用具名机甲，其它主题沿用题库怪兽名 */
+  function monLabel(m, mi) {
+    var t = TH();
+    if (!t.monArt) return (m && m.name) || '小怪兽';
+    if (m && m.boss) return t.bossName || '反派首领';
+    return ((t.monNames || [])[mi % (t.monNames || [4]).length]) || (m && m.name) || '敌机';
+  }
+  function heroArt() {
+    var t = TH();
+    if (!t.heroArt) return '';
+    return t.heroArt[(Math.max(0, (S.level || 1) - 1)) % t.heroArt.length];
+  }
   /** 当前主题下的敌人牌面（BOSS 用专属形象） */
   function monIco(m, mi) {
     var t = TH();
@@ -181,7 +209,7 @@
     var th = TH();
     el.stage.classList.remove('snow', 'night', 'lava', 'th-plant', 'th-ultra', 'th-robot');
     if (sc.cls) el.stage.classList.add(sc.cls);
-    if (th.key !== 'classic') el.stage.classList.add('th-' + th.key);
+    el.stage.classList.add('th-' + th.key);
     var html = '';
     var picks = (th.decor || sc.decor).slice(0, 5).concat([SUB_DECOR[S.subj] || '⭐']);
     for (var i = 0; i < picks.length; i++) {
@@ -195,15 +223,33 @@
       for (var k = 0; k < 10; k++) html += '<i class="tw" style="left:' + (5 + k * 9) + '%;top:' + (6 + (k % 4) * 9) + '%;font-size:11px">✨</i>';
     }
     if (el.decor) el.decor.innerHTML = html;
+    /* 机甲主题：钢铁城市天际线（内联 SVG）+ 能量光柱，作为 L1 舞台的后景 */
+    var hero = el.stage.querySelector('.b-hero');
+    var city = el.stage.querySelector('.b-sc-city');
+    if (th.city && typeof Mecha !== 'undefined' && hero) {
+      if (!city) { city = U.el('div', 'b-sc-city'); el.stage.insertBefore(city, hero); }
+      city.innerHTML = Mecha.skyline();
+      if (!el.stage.querySelector('.b-sc-beam')) {
+        ['k1', 'k2', 'k3'].forEach(function (k) { var d = U.el('div', 'b-sc-beam ' + k); el.stage.insertBefore(d, hero); });
+      }
+    } else if (city) { city.remove(); }
     var t = el.stage.querySelector('.b-sc-cloud.k3');
     if (t) t.textContent = th.cloud || (sc.cls === 'night' ? '🌕' : (sc.cls === 'snow' ? '🌨️' : '⛅'));
   }
 
   /** 主角形象：默认用内置小狐插画，选了其它头像时用 emoji */
   function paintHero(p) {
-    var av = TH().hero || p.avatar || '🦊';   /* 主题优先：向日葵 / 奥特曼 / 机器人主角 */
-    if (el.heroName) el.heroName.textContent = p.name || '小狐';
+    var t = TH(), av = t.hero || p.avatar || '🦊';   /* 主题优先：向日葵 / 奥特曼 / 机甲 */
+    var ha = heroArt();
+    var hn = (ha && (t.heroNames || [])[ha === 'truck' ? 0 : 1]) || p.name || '小狐';
+    if (el.heroName) el.heroName.textContent = hn;
     if (!el.hero) return;
+    if (ha && typeof Mecha !== 'undefined' && Mecha.has(ha)) {   /* 机甲主题：内联 SVG 主角 */
+      el.hero.innerHTML = '<div class="b-hero-art" id="bHeroArt">' + Mecha.svg(ha) + '</div>' +
+        '<div class="b-hero-shadow"></div><div class="b-hero-name">' + esc(hn) + '</div>';
+      el.heroImg = null;
+      return;
+    }
     if (av === '🦊') {
       el.hero.innerHTML = '<img class="b-hero-img" id="bHeroImg" src="img/fox.webp" alt="" />' +
         '<div class="b-hero-shadow"></div><div class="b-hero-name">' + esc(p.name || '小狐') + '</div>';
@@ -268,6 +314,7 @@
     LOCK = false; sysFail = 0;
     el.judge.hidden = true;
     el.judge.className = 'b-judge';
+    if (el.q) el.q.classList.remove('judge-on');
     var q = S.qs[S.i];
     paintHp();
     var sub = CONTENT.subject(S.subj);
@@ -299,6 +346,7 @@
 
     var body = el.body;
     U.clear(body);
+    if (el.q) el.q.classList.toggle('num-q', q.k === 'i');   /* 数字键盘题型：左右并排 + 卡片可略微加高 */
     if (q.k === 'c') renderChoice(q, body);
     else if (q.k === 'i') renderNum(q, body);
     else if (q.k === 'j') renderTF(q, body);
@@ -443,10 +491,10 @@
         sysFail = 0;
         answer(j.verdict === 'right', res.text, null, [mic]);
       };
-      U.on(mic, 'click', function () { Voice.stopListen(); });
       p.then(done, function (e) { done({ fail: true, reason: (e && e.reason) || 'error' }); });
     };
-    U.on(mic, 'click', function () { if (!busy) record(); });
+    /* 只绑一次：录音中按下=停止，空闲按下=开始（避免重说一次就多叠一个监听） */
+    U.on(mic, 'click', function () { if (busy) Voice.stopListen(); else record(); });
 
     if (!Voice.canSay()) {
       heard.textContent = '这台设备暂时不能语音作答，可以先听示范再自己读一遍，读完自己确认。';
@@ -510,7 +558,6 @@
       } catch (e) {}
       markRight(q);
     }
-    Store.addRecord && 0;
     paintHp();
     setTimeout(function () {
       S.i++;
@@ -530,8 +577,12 @@
     var dmg = 1 + (crit ? 0.5 : 0);
     S.hp = Math.max(0, S.hp - 1);
     var hero = el.hero.querySelector('.b-hero-img, .b-hero-emoji') || el.hero;
-    var from = rectIn(hero, el.stage), to = rectIn(el.monIco, el.stage);
+    /* 基准用特效容器自身（#bFx 已脱离 .b-stage 铺满整屏），横竖屏坐标都不会偏 */
+    var from = rectIn(hero, el.fx), to = rectIn(el.monIco, el.fx);
 
+    /* 冲刺幅度按实测「主角→怪物」距离给 CSS 变量，铺满整屏后不再用写死的 86px */
+    el.hero.style.setProperty('--lunge-x', Math.round((to.x - from.x) * 0.42) + 'px');
+    el.hero.style.setProperty('--lunge-y', Math.round((to.y - from.y) * 0.28) - 8 + 'px');
     el.hero.classList.add('atk');
     Sound.sfx('swing');
 
@@ -587,16 +638,21 @@
   function dodge() {
     el.mon.classList.add('taunt');
     Sound.sfx('taunt');
-    var to = rectIn(el.monIco, el.stage);
-    pop('躲开了～', (to.x / Math.max(1, el.stage.clientWidth) - 0.5) * 120, -18, '#FFC46B');
+    var to = rectIn(el.monIco, el.fx);
+    pop('躲开了～', 0, -18, '#FFC46B');
     setTimeout(function () { el.mon.classList.remove('taunt'); }, 640);
   }
 
+  /** 飘字锚定「怪物受击点」（全屏演出下屏幕中央已无意义），dx/dy 为相对锚点的像素偏移 */
   function pop(txt, dx, dy, color) {
     var s = U.el('span', 'b-pop', esc(txt));
     s.style.color = color || '#fff';
-    s.style.left = 'calc(50% + ' + dx + 'px)';
-    s.style.top = 'calc(38% + ' + dy + 'px)';
+    var m = rectIn(el.monIco, el.fx);
+    var w = Math.max(1, el.fx.clientWidth), h = Math.max(1, el.fx.clientHeight);
+    s.style.left = Math.round(m.x / w * 100) + '%';
+    s.style.top = Math.round(m.y / h * 100) + '%';
+    s.style.marginLeft = (dx || 0) + 'px';
+    s.style.marginTop = (dy || 0) + 'px';
     el.fx.appendChild(s);
     setTimeout(function () { s.parentNode && s.parentNode.removeChild(s); }, 900);
   }
@@ -605,6 +661,7 @@
     var j = el.judge;
     j.hidden = false;
     j.className = 'b-judge ' + kind;
+    if (el.q) el.q.classList.add('judge-on');   /* 解析要两行，临时抬高卡片（特效层仍在其上） */
     var html = '<div class="b-judge-main">' + (kind === 'right' ? '⚔️ ' : '💛 ') + esc(text) + '</div>';
     if (kind === 'wrong') {
       var at = ansText(q);
@@ -701,7 +758,7 @@
     U.on($('ovBack'), 'click', function () { closeOverlay(o); leave(); });
     confetti();
     checkBadges(stars, perfect);
-    if (S.wrong === 0 && S.mode === 'quest') { /* 全对在错题本里可能仍留旧题，交给徽章逻辑 */ }
+    /* 全对时错题本里可能仍留历史错题，是否清理由徽章/错题本逻辑负责 */
   }
   function closeOverlay(o) { o.parentNode && o.parentNode.removeChild(o); }
   function overMsg(s) {

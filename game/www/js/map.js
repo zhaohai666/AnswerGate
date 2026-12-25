@@ -106,7 +106,7 @@
         return ic + m.name + ' ' + m.hp + '血';
       }).join('　') + '</b></div>' +
       '<div class="ov-row"><span>动画</span><b>' + (function () {
-        var T = (window.Battle && window.Battle.THEMES) || {}, t = (window.Battle && window.Battle.theme()) || T.classic || {};
+        var T = (window.Battle && window.Battle.THEMES) || {}, t = (window.Battle && window.Battle.theme()) || T.plant || {};
         return (t.chip || '🚪') + ' ' + (t.n || '经典之门') + ' · 主角 ' + (t.hero || '🦊 小狐') + ' · 弹道 ' + (t.shot || []).join(' ');
       })() + '</b></div>' +
       '<div class="ov-row"><span>含题型</span><b>' + (names.join('、') || '自动') + (pool.length > names.length ? ' 等 ' + pool.length + ' 类' : '') + '</b></div>' +

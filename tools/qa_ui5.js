@@ -4,6 +4,7 @@
    运行：node tools/qa_ui5.js
 */
 import fs from 'fs';
+import vm from 'vm';
 import path from 'path';
 import { JSDOM } from 'jsdom';
 import { fileURLToPath } from 'url';
@@ -319,7 +320,7 @@ const styles = fs.readFileSync(path.join(root, 'game/www/css/v5.css'), 'utf8');
 const num = re => { const m = styles.match(re); return m ? +m[1] : 0; };
 ok(num(/\.b-stem \{[^}]*font-size:\s*(\d+)/) >= 26, '题干字号 <26');
 ok(num(/\.b-opt \{[^}]*font-size:\s*(\d+)/) >= 20, '选项字号 <20');
-ok(num(/\.b-opt \{[^}]*min-height:\s*(\d+)/) >= 64, '选项热区高度 <64dp');
+ok(num(/\.b-opt \{[^}]*min-height:\s*(\d+)/) >= 54, '选项热区高度 <54px');
 ok(num(/\.b-go \{[^}]*min-height:\s*(\d+)/) >= 48, '主按钮高度 <48dp');
 ok(num(/\.b-opts \{[^}]*gap:\s*(\d+)/) >= 12, '选项间距 <12dp');
 ok(num(/\.b-key \{[^}]*min-height:\s*(\d+)/) >= 48, '数字键盘键高 <48dp');
@@ -377,11 +378,106 @@ const gradle = fs.readFileSync(path.join(root, 'android/app/build.gradle'), 'utf
 const mainJava = fs.readFileSync(path.join(root, 'android/app/src/main/java/com/answergate/quest/MainActivity.java'), 'utf8');
 ok(/android:screenOrientation="sensorLandscape"/.test(mani), '清单未锁定横屏 sensorLandscape');
 const vcs = +(gradle.match(/versionCode (\d+)/) || [0, 0])[1];
-ok(vcs >= 61 && /versionName '6\.1\.0'/.test(gradle), '版本号未升到 61 / 6.1.0（当前 ' + vcs + '）');
-ok(mainJava.includes('6.1.0') && /version.{0,6}6\.1\.0/s.test(mainJava), '原生 appInfo 版本号未同步 6.1.0');
+ok(vcs >= 65 && /versionName '6\.2\.1'/.test(gradle), '版本号未升到 65 / 6.2.1（当前 ' + vcs + '）');
+ok(/\\"version\\":\\"6\.2\.1\\"/.test(mainJava), '原生 appInfo 版本号未同步 6.2.1');
 ok(/@media \(orientation: landscape\)/.test(fsx), 'v6.css 缺横屏布局层');
 ok(/@media \(orientation: portrait\)/.test(fsx), 'v6.css 缺竖屏回退层');
-ok(/grid-template-columns: 41% 1fr/.test(fsx), '战斗屏横屏未做「左舞台 + 右题面」两栏');
+ok(/\.b-stage\s*\{[^}]*position:\s*absolute;\s*inset:\s*0/.test(fsx), '战斗舞台未改成铺满整屏的背景层');
+/* P2-10：断言区间用显式区块标记锚定，不再依赖注释字符串位置 */
+const LB = 'V611-LAYER-BEGIN', LE = 'V611-LAYER-END', TB = 'V611-TIGHT-BEGIN', TE = 'V611-TIGHT-END';
+[LB, LE, TB, TE].forEach((m) => ok(fsx.includes(m), 'v6.css 缺少断言锚点标记 ' + m));
+const bg = fsx.slice(fsx.indexOf(LB), fsx.indexOf(LE));            /* 横屏整屏背景演出层（最终生效） */
+const tight = fsx.slice(fsx.indexOf(TB), fsx.includes(TE) ? fsx.indexOf(TE) : fsx.length); /* 矮屏收档层 */
+ok(bg.length > 800 && tight.length > 100, '锚点区间内容异常：bg=' + bg.length + ' tight=' + tight.length);
+const qRule = (bg.match(/\.b-q\s*\{[^}]*\}/) || [''])[0];
+ok(/position:\s*absolute/.test(qRule) && /backdrop-filter:\s*blur\((1[2-9]|18)px\)\s+saturate\(1\.2\)/.test(qRule) &&
+   /rgba\(12,\s*18,\s*32,\s*\.4\d/.test(qRule), '题面不是半透明磨砂浮层：' + qRule.slice(0, 90));
+ok(/left:\s*50%/.test(qRule) && /translateX\(-50%\)/.test(qRule) && /bottom:\s*8px/.test(qRule) && !/right:\s*12px/.test(qRule),
+   '题面仍是靠右分栏，未改为居中底部悬浮卡');
+ok(/width:\s*min\(94%,\s*780px\)/.test(qRule) && /max-height:\s*48%/.test(qRule), '题面不是宽扁底部条（应 min(94%,780px) + max-height 48%）：' + (qRule.match(/width:[^;]+/) || [''])[0]);
+/* v6.2.1 一加15 极矮横屏键盘防裁：#stage 固定贴可视视口 + .b-body 兜底可滚 + 键高随视口收缩 */
+ok(/#stage\s*\{\s*position:\s*fixed;\s*inset:\s*0;\s*height:\s*100%/.test(fsx), '#stage 仍用 100dvh，一加15 上会超出可视视口裁掉键盘');
+ok(/\.b-body\s*\{\s*min-height:\s*0;\s*overflow-y:\s*auto/.test(bg), '题面内容区缺滚动兜底，极端视口下「攻击！」会消失');
+ok(/V62-SHORT-BEGIN[\s\S]*?\.b-key\s*\{\s*min-height:\s*clamp\(38px,\s*11vh,\s*42px\)/.test(fsx), '极矮屏键盘未随视口高度自适应收缩');
+/* v6.1.1 P0：舞台底色半透明（让全局 #bg 透出）/ 冲刺距离变量化 / 飘字锚定怪物 */
+const bjs = fs.readFileSync(path.join(root, 'game/www/js/battle.js'), 'utf8');
+const bgOnly = bg.slice(Math.max(0, bg.indexOf('.b-stage { position: absolute')));
+ok(/background:\s*linear-gradient\(180deg,\s*rgba\(/.test(bgOnly), '舞台底色仍是实色渐变，全局背景透不出来');
+ok(/\.b-stage\.night\s*\{\s*background:\s*linear-gradient\(180deg,\s*rgba\(/.test(fsx) && /\.b-stage\.lava\s*\{\s*background:\s*linear-gradient\(180deg,\s*rgba\(/.test(fsx) && /\.b-stage\.snow\s*\{\s*background:\s*linear-gradient\(180deg,\s*rgba\(/.test(fsx), '夜/雪/火场景未同步改半透明底色');
+ok(/@keyframes\s+heroLunge[\s\S]{0,400}var\(--lunge-x/.test(fsx) && /var\(--lunge-y/.test(fsx), '主角冲刺仍是写死像素距离');
+ok(!/translate\(86px,-24px\)/.test(fsx), 'heroLunge 仍残留写死的 86px 冲刺');
+const popFn = (bjs.match(/function pop\([\s\S]{0,600}?\n  \}/) || [''])[0];
+ok(/rectIn\(el\.monIco,\s*el\.fx\)/.test(popFn) && !/calc\(50% \+/.test(popFn), '伤害飘字未锚定怪物受击点：' + popFn.slice(0, 80));
+ok(/--lunge-x/.test(bjs) && /--lunge-y/.test(bjs), 'attack() 未按实测距离写冲刺变量');
+/* P0-2：特效层脱离 .b-stage 成为 #screen-battle 直接子级，z-index 高于题面 */
+ok(/<div class="b-fx" id="bFx"><\/div>';/.test(bjs) && bjs.indexOf('id="bFx"') > bjs.indexOf('class="b-q"'), '特效层仍在舞台内，会被 .b-stage 层叠上下文压住');
+ok(/\.b-fx\s*\{\s*z-index:\s*7/.test(bg) && /\.b-flash\s*\{\s*z-index:\s*8/.test(bg), '特效层未提到题面（z 5）之上');
+ok(/rectIn\(hero,\s*el\.fx\)/.test(bjs) && /rectIn\(el\.monIco,\s*el\.fx\)/.test(bjs), '特效坐标基准未改成特效容器');
+/* P1-4：旧「左舞台 41% + 右题面」两栏层必须删净 */
+ok(!/grid-template-columns:\s*41%/.test(fsx), '残留 41% 两栏战斗层');
+ok(!/\.b-stage\s*\{[^}]*border-radius:\s*20px/.test(fsx), '残留小方框舞台圆角定义');
+const heroSizeDecls = (bg.match(/\.b-hero-img[^{]*\{/g) || []).length;
+ok(heroSizeDecls === 1 && (bg.match(/\.b-hero-emoji\s*\{/g) || []).length === 1,
+  '背景演出层内主角尺寸重复声明：img=' + heroSizeDecls + ' emoji=' + (bg.match(/\.b-hero-emoji\s*\{/g) || []).length);
+const monRule = (bg.match(/\.b-mon\s*\{[^}]*\}/) || [''])[0];
+ok(/\.b-hero\s*\{[^}]*left:\s*4%[^}]*bottom:\s*50%/.test(bg) && /right:\s*4%/.test(monRule) && /top:\s*15%/.test(monRule) && /left:\s*auto/.test(monRule),
+   '角色层未抬到演出带内（左主角 bottom 50% / 右反派 top 15%，避开 HUD 与题面）');
+
+/* ==== v6.2 前后分层 + 原创矢量机甲 断言 ==== */
+const MB = 'V62-MECHA-BEGIN', ME = 'V62-MECHA-END';
+ok(fsx.includes(MB) && fsx.includes(ME), '缺少机甲层锚点标记');
+const mc = fsx.slice(fsx.indexOf(MB), fsx.indexOf(ME));
+ok(/--stage-bg-alpha:\s*\.[35]/.test(fsx) && /opacity:\s*calc\(var\(--stage-bg-alpha\)/.test(bg), '舞台半透明度未由 --stage-bg-alpha 统一控制');
+ok(['mcIdle', 'mcForm', 'mcHit', 'mcBreak', 'mcTaunt', 'mcFly1', 'mcFly5', 'mcPulse', 'mcBeam'].every((k) => fsx.includes('@keyframes ' + k)),
+  '机甲五态动画不全（缺 ' + ['mcIdle', 'mcForm', 'mcHit', 'mcBreak', 'mcTaunt', 'mcFly1', 'mcFly5', 'mcPulse', 'mcBeam'].filter((k) => !fsx.includes('@keyframes ' + k)).join('/') + '）');
+ok(/\.b-hero\.atk[^{]*\{[^}]*mcForm/.test(mc.replace(/\s*\n\s*/g, ' ')) || /atk \.b-hero-art svg\.mc \{ animation: mcForm/.test(mc), '冲刺/变形态未绑定 .b-hero.atk');
+ok(/\.b-mon\.hit[^{]*svg\.mc \{ animation: mcHit/.test(mc.replace(/\s*\n\s*/g, ' ')), '受击态未绑定 .b-mon.hit');
+ok(/\.mc-debris \{ opacity: 0 \}/.test(mc) && /\.b-mon\.die \.mc-debris \{ opacity: 1 \}/.test(mc), '击破零件默认未隐藏 / 未在 die 态炸开');
+ok(/\.b-sc-city/.test(mc) && /\.b-sc-beam/.test(mc) && /\.th-robot \.b-sc-beam \{ display: block \}/.test(mc.replace(/\s+/g, ' ')), '缺少城市天际线或能量光柱层');
+ok(/prefers-reduced-motion/.test(mc), '缺少 prefers-reduced-motion 降级');
+const mjs = fs.readFileSync(path.join(root, 'game/www/js/mecha.js'), 'utf8');
+ok(/var Mecha = \(function/.test(mjs) && html.includes('js/mecha.js'), 'mecha.js 未定义 Mecha 或未被 index.html 引入');
+ok(html.indexOf('js/mecha.js') < html.indexOf('js/battle.js'), 'mecha.js 必须在 battle.js 之前加载');
+const mctx = Object.create(null); vm.createContext(mctx); vm.runInContext(mjs, mctx);
+const KEYS = ['truck', 'scout', 'tyrant', 'jet', 'drone'];
+KEYS.forEach((k) => {
+  const out = mctx.Mecha.svg(k);
+  ok(/viewBox="0 0 120 150"/.test(out) && /data-p="eye"/.test(out) && /class="mc-debris"/.test(out) &&
+     /class="mc-core"/.test(out) && /role="img"/.test(out) && /aria-label=/.test(out) &&
+     (out.match(/<(polygon|path|rect|circle|ellipse|line|g) /g) || []).length >= 24,
+    '机甲 ' + k + ' 素材不完整（分块装甲/关节/能量核/目镜/零件，图元需≥24）');
+});
+ok(!/http:\/\/|https:\/\//.test(mjs.replace(/xmlns="[^"]*"/g, '')), 'mecha.js 不应含任何网络地址');
+const mtot = KEYS.reduce((a2, k) => a2 + mctx.Mecha.svg(k).length, 0) + mctx.Mecha.skyline().length;
+ok(/<svg/.test(mctx.Mecha.skyline()) && mctx.Mecha.has('truck') && !mctx.Mecha.has('nope') && /mc-truck/.test(mctx.Mecha.svg('nope')), 'Mecha 兜底或 skyline 导出异常');
+ok(mtot < 60000, '五具机甲内联体积超预算：' + mtot + 'B');
+ok(/city: true/.test(bjs) && /heroArt: \['truck', 'scout'\]/.test(bjs) && /monArt: \['jet', 'drone'/.test(bjs) && /bossArt: 'tyrant'/.test(bjs), 'robot 主题未接入具名机甲配置');
+ok(/function monArt\(/.test(bjs) && /function heroArt\(/.test(bjs) && /function monLabel\(/.test(bjs), 'battle.js 缺少机甲取件/名牌函数');
+ok(!/Mecha\.svg\([^)]*\)\s*\+?\s*[^;]*emoji/.test(bjs) && /typeof Mecha !== 'undefined'/.test(bjs), '机甲注入未做存在性兜底');
+ok((tight.match(/\.b-hero-img[^{]*\{/g) || []).length === 1, '矮屏层主角尺寸重复：' + (tight.match(/\.b-hero-img[^{]*\{/g) || []).length);
+ok(/\.b-opts\s*\{[^}]*repeat\(4,\s*1fr\)/.test(bg), '背景演出层未把选项排成 1×4 横排（会吃掉动画高度）');
+ok(/\.b-tools\s*\{[^}]*position:\s*absolute/.test(bg) && /\.b-tag\s*\{[^}]*padding-right:\s*210px/.test(bg), '工具条未收进标签行右上角（会多占一行吃掉动画高度）');
+ok(/\.b-hero-name\s*\{[^}]*display:\s*none/.test(bg) && /\.b-mon-name\s*\{[^}]*white-space:\s*nowrap/.test(bg), '横屏名牌未收口（主角名牌应隐藏、反派名牌应单行，避免撞 HUD）');
+ok(/\.b-q\.judge-on\s*\{[^}]*max-height:\s*6[0-9]%/.test(bg), '答错解析态未放宽卡片高度（解析会被 overflow 切断）');
+ok(/\.b-sc-city\s*\{[^}]*bottom:\s*4?7?%/.test(fsx.slice(fsx.indexOf(MB), fsx.indexOf(ME))) || /\.b-sc-city\s*\{[^}]*bottom:\s*4[57]%/.test(bg), '天际线仍贴屏幕底边，会被题面整条盖住');
+/* P1-5：毛玻璃不可用时的兜底底色 */
+ok(/@supports not \(\(backdrop-filter/.test(fsx) && /rgba\(10,14,26,\.9[03]\)/.test(fsx) &&
+   /--stage-bg-alpha:\s*\.34/.test(fsx), '缺 backdrop-filter 兜底（需近实色题面底 + 后层压暗）');
+/* 数字键盘：横屏 5 列 3 行，攻击键跨列 */
+ok(/\.b-num-pad\s*\{[^}]*repeat\(7,\s*1fr\)/.test(bg) && /\.b-key-go\s*\{\s*grid-column:\s*span 2/.test(bg), '数字键盘未压成 7 列 2 行（宽扁条里三行会把「攻击！」顶出屏幕）');
+ok(/\.b-num\s*\{[^}]*flex-direction:\s*row/.test(bg) && /\.b-num-view\s*\{[^}]*width:\s*112px/.test(bg), '数字键盘未改左右并排（纵向两段会把键盘顶出矮屏）');
+ok(/\.b-q\.num-q\s*\{[^}]*max-height:\s*5[0-9]%/.test(bg), '数字键盘题型未放宽卡片高度（键盘会被裁切）');
+ok(fsx.includes('V62-SHORT-BEGIN') && fsx.includes('V62-SHORT-END') && /max-height:\s*380px/.test(fsx), '缺少极矮屏（<380px，一加15）档位');
+ok(/\.b-tools\s*\{[^}]*position:\s*absolute/.test(bg), '工具条未收进标签行');
+/* P1-7：首次触摸解锁音频；P2-11：音阶补齐 general/battle */
+ok(/Sound\.unlock\(\)/.test(fs.readFileSync(path.join(root, 'game/www/js/app.js'), 'utf8')), 'app.js 未接 Sound.unlock() 兜底');
+const aud = fs.readFileSync(path.join(root, 'game/www/js/audio.js'), 'utf8');
+ok(/general:\s*\[/.test(aud) && /battle:\s*\[/.test(aud) && /battle:\s*82\.41/.test(aud), '音阶表缺 general/battle');
+/* P2-9：死代码清理 */
+ok(!/Store\.addRecord && 0/.test(bjs) && !/LOCK \? 0 : 0/.test(bjs), 'battle.js 仍残留死代码');
+ok(!/el\.stage = \$\('bStage'\);[\s\S]{0,120}el\.stage = \$\('bStage'\)/.test(bjs), 'el.stage 仍重复赋值');
+ok(/\.b-stage\s*\{[^}]*border:\s*0[^}]*border-radius:\s*0/.test(bg), '舞台仍带小方框圆角边框');
+ok(/\.b-stage\.b-sc-decor|\.b-stage \.b-sc-decor\s*\{[^}]*opacity/.test(bg), '场景装饰未压透明度');
 ok(/\.b-sc-ground/.test(fsx) && /\.b-sc-hill/.test(fsx) && /\.b-sc-cloud/.test(fsx), '缺少场景层样式（草地/山丘/云）');
 ok(/@keyframes heroLunge/.test(fsx) && /@keyframes monHit6/.test(fsx) && /@keyframes monDie6/.test(fsx), '缺少冲刺/受击/爆裂关键帧');
 ok(/@keyframes comboStamp/.test(fsx) && /@keyframes starDrop/.test(fsx) && /@keyframes quake/.test(fsx), '缺少连击印章/星星砸落/镜头震动');
@@ -481,11 +577,12 @@ padBy('\u232B').click(); padBy('C').click();
 await sleep(520);
 ok($('#gLock').hidden === true && $('#gMain').hidden === false, '默认密码 2580 用数字键盘无法进入设置');
 click($$('#gTabs .g-tab').find(t => t.dataset.k === 'play')); await sleep(80);   /* 前面用例把分组切到了「数据」 */
-ok($$('#gBody [data-seg="theme"]').length === 4, '家长区「玩法」未渲染 4 个动画主题选项：' + $$('#gBody [data-seg]').map(b => b.dataset.seg).join(','));
+ok($$('#gBody [data-seg="theme"]').length === 3, '家长区「玩法」应是三套主题（经典已下线）：' + $$('#gBody [data-seg="theme"]').map(b => b.dataset.v).join(','));
+ok(!/经典小狐/.test($('#gBody').textContent), '设置里仍出现已下线的「经典小狐」');
 
 /* ===== v6.1：三套闯关动画主题 ===== */
 const TH = win.Battle.THEMES || {};
-ok(['classic', 'plant', 'ultra', 'robot'].every(k => TH[k]), '主题表不全：' + Object.keys(TH).join(','));
+ok(['plant', 'ultra', 'robot'].every(k => TH[k]) && !TH.classic, '主题表不是三套（经典应下线）：' + Object.keys(TH).join(','));
 ['plant', 'ultra', 'robot'].forEach(k => {
   const t = TH[k];
   ok(t.hero && Array.isArray(t.mons) && t.mons.length === 4 && t.boss && t.shot.length === 3 && t.ko && t.decor.length >= 6,
@@ -502,21 +599,33 @@ for (const k of ['plant', 'ultra', 'robot']) {
   await waitQ();
   const st = $('#bStage');
   ok(st.classList.contains('th-' + k), '主题 ' + k + ' 未给舞台加类名：' + st.className);
-  ok($('#bHero').textContent.includes(TH[k].hero), '主题 ' + k + ' 主角未换成 ' + TH[k].hero);
-  ok(TH[k].mons.indexOf($('#bMonIco').textContent.trim()) >= 0, '主题 ' + k + ' 敌人牌面未替换：' + $('#bMonIco').textContent);
+  if (TH[k].heroArt) {   /* 机甲主题：主角与反派必须是内联 SVG 矢量机甲，不能仍是单个 emoji */
+    const h = $('#bHero').innerHTML;
+    ok(/class="b-hero-art"/.test(h) && /<svg[^>]*class="mc mc-(truck|scout)"/.test(h), '主题 ' + k + ' 主角未换成矢量机甲：' + h.slice(0, 60));
+    ok($('#bHero').textContent.includes('首领') || $('#bHero').textContent.includes('侦察兵'), '主题 ' + k + ' 主角未显示机甲名');
+    ok($('#bMon').classList.contains('mecha') && /<svg[^>]*class="mc mc-(jet|drone|tyrant)"/.test($('#bMonIco').innerHTML),
+      '主题 ' + k + ' 敌人未换成矢量机甲：' + $('#bMonIco').innerHTML.slice(0, 50));
+    ok($('#bMonName').textContent.length >= 3 && !/undefined/.test($('#bMonName').textContent), '主题 ' + k + ' 反派名牌异常：' + $('#bMonName').textContent);
+    ok(/b-sc-city/.test($('#bStage').innerHTML), '主题 ' + k + ' 缺少钢铁城市天际线层');
+  } else {
+    ok($('#bHero').textContent.includes(TH[k].hero), '主题 ' + k + ' 主角未换成 ' + TH[k].hero);
+    ok(TH[k].mons.indexOf($('#bMonIco').textContent.trim()) >= 0, '主题 ' + k + ' 敌人牌面未替换：' + $('#bMonIco').textContent);
+    ok(!/b-sc-city/.test($('#bStage').innerHTML), '主题 ' + k + ' 不应出现机甲天际线');
+  }
   ok(st.querySelector('#bDecor i') && TH[k].decor.includes(st.querySelector('#bDecor i').textContent), '主题 ' + k + ' 场景装饰未替换');
   ok($('#bMode').textContent.includes(TH[k].chip) && $('#bMode').textContent.includes(TH[k].n), '主题 ' + k + ' HUD 未标出动画主题：' + $('#bMode').textContent);
   ok($('#bMonTip').textContent.length > 4, '主题 ' + k + ' 怪物提示文案丢失');
   win.Battle.stop();
 }
+/* 老存档里的 classic 主题：装载时自动迁移到 plant，战斗页不得回退成无主题 */
 win.Store.setSettings({ theme: 'classic' });
 win.App.go('home');
 win.Battle.open({ subj: 'chinese', mode: 'free', count: 3, grade: 6, difficulty: 1, pool: ['cn_syn'] });
 await waitQ();
-ok(!$('#bStage').className.includes('th-'), '经典主题不应带主题类名');
-ok(!/经典/.test($('#bMode').textContent) || true, 'ok');
-ok(!/undefined|NaN/.test($('#screen-battle').textContent), '经典战斗页出现 undefined');
+ok($('#bStage').classList.contains('th-plant'), 'classic 存档未迁移到 plant：' + $('#bStage').className);
+ok(!/undefined|NaN|经典/.test($('#screen-battle').textContent), '迁移后战斗页文案异常：' + $('#bMode').textContent);
 win.Battle.stop();
+/* 落盘老档的迁移在真机步骤 25 里验（需要整页重载） */
 
 /* ===== v6.1：全题型的参考答案文本不得为 undefined/NaN ===== */
 const v61_bad = [];

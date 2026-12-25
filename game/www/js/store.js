@@ -9,6 +9,8 @@
   var KEY = 'answergate_quest_v5';
   var OLD_KEY = 'answergate_quest_v1';
   var SUBJ = ['math', 'chinese', 'english', 'general'];
+  /* 闯关动画主题白名单（经典小狐已下线）：不在表里的历史值统一迁移到 plant */
+  var THEME_KEYS = { plant: 1, ultra: 1, robot: 1 };
 
   var PROFILE_DEFAULT = {
     progress: { math: {}, chinese: {}, english: {}, general: {} },
@@ -21,7 +23,7 @@
       rate: 'slow',               // 朗读语速 slow | normal
       showAnswer: true,           // 答案提示（关闭只影响展示，错题照常收集）
       pin: '2580',                // 家长密码
-      theme: 'classic',           // 闯关动画主题：classic / plant（植物大战僵尸）/ ultra（奥特曼大战怪兽）/ robot（大战变形金刚）
+      theme: 'plant',             // 闯关动画主题：plant（植物大战僵尸）/ ultra（奥特曼大战怪兽）/ robot（大战变形金刚）
       minPerLevel: 15,            // 每关奖励娱乐时长
       minPerBoss: 25,
       timeLimitPerDay: 0,         // 每日上限（0 = 不限）
@@ -125,6 +127,9 @@
     /* 每个档案的数据都按骨架补全（老档升级后缺字段也不会崩） */
     Object.keys(data.data).forEach(function (pid) {
       data.data[pid] = merge(PROFILE_DEFAULT, data.data[pid]);
+      /* 历史存档里的 classic（经典小狐）主题已下线，自动迁移到植物大战僵尸 */
+      var pst = data.data[pid].settings;
+      if (pst && pst.theme && !THEME_KEYS[pst.theme]) pst.theme = PROFILE_DEFAULT.settings.theme;
       /* 清洗历史脏数据：v6 之前口语题的参考答案被写成字符串 "undefined" */
       var ms = data.data[pid].mistakes || {};
       Object.keys(ms).forEach(function (id) { if (ms[id] && (ms[id].ansText === 'undefined' || ms[id].ansText === 'null')) ms[id].ansText = ''; });

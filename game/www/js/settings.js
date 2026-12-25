@@ -73,7 +73,6 @@
     if (tab === 'play') {
       h += '<div class="g-sec">🎬 闯关动画（打怪演出风格）</div>' +
         seg('theme', '动画主题', [
-          { v: 'classic', n: '🚪 经典小狐' },
           { v: 'plant', n: '🌻 植物大战僵尸' },
           { v: 'ultra', n: '🦸 奥特曼大战怪兽' },
           { v: 'robot', n: '🤖 大战变形金刚' }
@@ -155,10 +154,10 @@
   /** 主题说明：让孩子/家长看清每套动画换了什么（主角、敌人、弹道、击杀台词） */
   function themeNote() {
     var T = (window.Battle && window.Battle.THEMES) || {};
-    var cur = Store.settings().theme || 'classic', t = T[cur] || T.classic || {};
+    var cur = Store.settings().theme || 'plant', t = T[cur] || T.plant || {};
     var line = '主角 <b>' + (t.hero || '🦊 小狐') + '</b>　敌人 <b>' + (t.mons ? t.mons.slice(0, 3).join(' ') : '👻 学科小妖') +
       '</b>　弹道 <b>' + (t.shot || []).join(' ') + '</b>';
-    return '<div class="g-note g-theme">当前：<b>' + (t.chip || '🚪') + ' ' + (t.n || '经典之门') + '</b><br>' + line +
+    return '<div class="g-note g-theme">当前：<b>' + (t.chip || '🌻') + ' ' + (t.n || '植物大战僵尸') + '</b><br>' + line +
       (t.ko ? '<br>击杀台词：' + t.ko : '') + '<br>切换后下一关生效，题目内容与闯关进度不受影响。</div>';
   }
 
@@ -297,7 +296,7 @@
     var info = {};
     try { info = JSON.parse(GateBridge.appInfo()) || {}; } catch (e) {}
     document.getElementById('gAbout').innerHTML =
-      '版本 <b>v' + (info.version || '6.1.0') + '</b>　Android API <b>' + (info.api || '-') + '</b>　分辨率 <b>' + (info.wpx || '-') + '×' + (info.hpx || '-') + '</b><br>' +
+      '版本 <b>v' + (info.version || '6.2.1') + '</b>　Android API <b>' + (info.api || '-') + '</b>　分辨率 <b>' + (info.wpx || '-') + '×' + (info.hpx || '-') + '</b><br>' +
       '语音能力：' + jn(info) +
       '<div class="g-perm">已申请权限：<b>RECORD_AUDIO（仅听说题使用时申请，可拒绝）</b>、VIBRATE。未申请任何网络权限，可在系统「应用信息 → 权限」中核对。</div>';
   }

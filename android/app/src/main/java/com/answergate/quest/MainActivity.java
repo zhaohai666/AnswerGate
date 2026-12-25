@@ -486,7 +486,7 @@ public class MainActivity extends Activity {
             int[] loc = new int[2];
             web.getLocationOnScreen(loc);
             android.util.DisplayMetrics dm = getResources().getDisplayMetrics();
-            return "{\"version\":\"6.1.0\",\"android\":\"" + Build.VERSION.RELEASE + "\""
+            return "{\"version\":\"6.2.1\",\"android\":\"" + Build.VERSION.RELEASE + "\""
                     + ",\"offsetX\":" + loc[0] + ",\"offsetY\":" + loc[1]
                     + ",\"density\":" + dm.density + ",\"wpx\":" + dm.widthPixels + ",\"hpx\":" + dm.heightPixels + "}";
         }

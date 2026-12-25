@@ -8,7 +8,9 @@
 
 /* ============ 0. 全局 ============ */
 html, body { height: 100%; overflow: hidden; }
-#stage { height: 100dvh; }
+/* 固定贴合可视视口：一加15 等机型 100dvh 会比 WebView innerHeight 大 12~20px，
+   导致贴底 .b-q 与数字键盘最后一行被推出屏幕外 */
+#stage { position: fixed; inset: 0; height: 100%; }
 .screen { padding-bottom: 8px; }
 
 /* 只在横屏生效 */
@@ -67,30 +69,15 @@ html, body { height: 100%; overflow: hidden; }
   .m-node-s { font-size: 12.5px; }
   .m-node-stars { position: absolute; right: 12px; bottom: 10px; }
 
-  /* ---------- 战斗屏：左舞台 + 右题面 ---------- */
-  #screen-battle {
-    display: none;
-    grid-template-columns: 41% 1fr;
-    grid-template-rows: auto 1fr;
-    gap: 8px;
-    padding: max(4px, env(safe-area-inset-top)) max(12px, env(safe-area-inset-right)) 8px max(12px, env(safe-area-inset-left));
-    overflow: hidden;
-  }
-  #screen-battle.on { display: grid; }
-  .b-hud { grid-column: 1 / -1; gap: 8px; }
+  /* ---------- 战斗屏（横屏）：整屏背景演出，几何见文末 v6.1.1 层 ---------- */
+  #screen-battle { display: none; overflow: hidden; }
+  .b-hud { gap: 8px; }
   .b-quit { width: 44px; height: 44px; font-size: 20px; }
   .b-prog-top { font-size: 13px; margin-bottom: 3px; }
   .b-bar { height: 9px; }
   .b-who { font-size: 12.5px; padding: 5px 9px; max-width: 40%; }
 
-  .b-stage {
-    grid-row: 2; height: auto; min-height: 0; margin: 0;
-    border-radius: 20px; overflow: hidden; isolation: isolate;
-    border: 2px solid rgba(255,255,255,.16);
-    box-shadow: inset 0 -22px 30px rgba(0,0,0,.25), 0 8px 22px rgba(0,0,0,.28);
-  }
-
-  .b-q { grid-row: 2; gap: 6px; overflow: hidden; }
+  /* .b-stage / .b-q 的铺满与浮层定位统一由文末 v6.1.1 层负责，此处不再重复声明 */
   .b-tag { font-size: 12px; gap: 6px; }
   .b-tag-sub { padding: 3px 9px; font-size: 12px; }
   .b-stem {
@@ -176,7 +163,7 @@ html, body { height: 100%; overflow: hidden; }
     white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .door { min-height: 64px; }
   .hq { min-height: 46px; }
-  .b-stem { font-size: 23px; min-height: 50px; padding: 6px 10px; }
+  .b-stem { font-size: 24px; min-height: 52px; padding: 6px 10px; }
   .b-opt { min-height: 52px; font-size: 19px; }
   .b-opt-i { width: 24px; height: 24px; font-size: 13px; }
   .b-key { min-height: 44px; font-size: 20px; }
@@ -278,10 +265,11 @@ html, body { height: 100%; overflow: hidden; }
 /* ============ 2. 关键帧 ============ */
 @keyframes heroBob { 0%,100% { transform: translateY(0) scale(1,1); } 50% { transform: translateY(-6px) scale(1.02,.98); } }
 @keyframes heroLunge {
+  /* --lunge-x/--lunge-y 由 battle.js 按「主角→怪物」实测距离写入，默认值兜底旧版手感 */
   0% { transform: translate(0,0) rotate(0) scale(1,1); }
   22% { transform: translate(-10px,4px) rotate(6deg) scale(.9,1.1); }
-  48% { transform: translate(86px,-24px) rotate(-14deg) scale(1.16,.9); }
-  66% { transform: translate(66px,-6px) rotate(-4deg) scale(1.02,1); }
+  48% { transform: translate(var(--lunge-x,86px),var(--lunge-y,-24px)) rotate(-14deg) scale(1.16,.9); }
+  66% { transform: translate(calc(var(--lunge-x,86px) * .72),calc(var(--lunge-y,-24px) * .35)) rotate(-4deg) scale(1.02,1); }
   100% { transform: translate(0,0) rotate(0) scale(1,1); }
 }
 @keyframes heroCheer { 0% { transform: translateY(0) rotate(0); } 30% { transform: translateY(-22px) rotate(-10deg) scale(1.08); } 60% { transform: translateY(0) rotate(6deg) scale(.96,1.04); } 100% { transform: translateY(0) rotate(0); } }
@@ -412,3 +400,212 @@ html, body { height: 100%; overflow: hidden; }
   .g-padb { min-height: 40px; font-size: 16px; }
   .g-pin .ov-b { min-height: 44px; font-size: 15px; }
 }
+
+/* ==== V611-LAYER-BEGIN ====
+   v6.1.1 战斗屏改为「半透明全屏背景演出」
+   原来舞台是左侧一个带边框圆角的小方框（41% 宽），像贴在角落的插图；
+   现在场景铺满整屏并压暗当背景，题面改成浮在右侧的半透明玻璃卡，
+   主角与怪物落在左半边，弹道与爆星直接横穿整个屏幕。
+   ============================================================ */
+@media (orientation: landscape) {
+  /* 战斗屏整屏出血：去掉左右安全区内边距，场景由 .b-stage 铺满，浮层自带内边距 */
+  #screen-battle { display: none; position: relative; height: 100%; grid-template-columns: none; gap: 0;
+    padding: 0; overflow: hidden; }
+  #screen-battle.on { display: block; }
+
+  /* 场景铺满整屏，作为背景：去掉边框圆角与内阴影，压暗压透 */
+  .b-stage { position: absolute; inset: 0; z-index: 1; height: auto; min-height: 0; margin: 0;
+    border: 0; border-radius: 0; box-shadow: none; overflow: hidden; isolation: isolate;
+    background: linear-gradient(180deg, rgba(110,209,255,.5) 0%, rgba(168,230,255,.38) 52%, rgba(207,243,216,.38) 52%, rgba(142,217,138,.6) 100%); }
+  .b-stage.night { background: linear-gradient(180deg, rgba(42,27,94,.6) 0%, rgba(74,47,127,.46) 52%, rgba(59,42,107,.46) 52%, rgba(42,27,94,.62) 100%); }
+  .b-stage.snow { background: linear-gradient(180deg, rgba(185,221,255,.5) 0%, rgba(230,244,255,.4) 52%, rgba(242,248,255,.4) 52%, rgba(214,233,247,.58) 100%); }
+  .b-stage.lava { background: linear-gradient(180deg, rgba(91,27,60,.58) 0%, rgba(163,59,78,.46) 52%, rgba(122,36,64,.46) 52%, rgba(69,17,44,.62) 100%); }
+  /* 场景层透明度统一由 --stage-bg-alpha 控制（0.35~0.55 之间调氛围强弱） */
+  .b-stage { --stage-bg-alpha: .52; }
+  .b-stage .b-sc-sky, .b-stage .b-sc-hill, .b-stage .b-sc-ground { opacity: calc(var(--stage-bg-alpha) * 1.74); }
+  .b-stage .b-sc-sun { opacity: calc(var(--stage-bg-alpha) * 2); }
+  .b-stage .b-sc-decor { opacity: calc(var(--stage-bg-alpha) * 1.52); }
+  /* 底部渐暗（题面玻璃卡所在的一带），上部保持通透以便看清机甲轮廓 */
+  .b-stage::after { content: ''; position: absolute; inset: 0; pointer-events: none; z-index: 2;
+    background: linear-gradient(0deg, rgba(8,4,24,.42) 0%, rgba(8,4,24,.14) 30%, rgba(8,4,24,0) 58%); }
+
+  /* HUD 最上层（L4 z=9），文字带投影压在动画上也可读 */
+  .b-hud { position: relative; z-index: 9; padding: 6px 14px 0; }
+  .b-prog-top span, .b-who { text-shadow: 0 1px 4px rgba(0,0,0,.75); }
+
+  /* L1 角色层：主角与反派都站在地平线一带（题面之上），整幅上半屏留给动画 */
+  .b-hero { left: 4%; bottom: 50%; z-index: 3; }
+  .b-mon { left: auto; right: 4%; top: 15%; width: 20%; z-index: 3; }
+  /* 主角名牌让位给 HUD（顶栏已有档案名），反派名牌收在血条上方，避免与顶栏文字打架 */
+  .b-hero-name { display: none; }
+  .b-mon-name { font-size: 13px; line-height: 1.25; margin: 0; white-space: nowrap; }
+  .b-mon-hp { margin: 3px auto 2px; height: 7px; width: 82%; }
+  .b-mon-body { font-size: 80px; }
+  .b-mon.boss .b-mon-body { font-size: 100px; }
+  .b-mon-name, .b-mon-tip { text-shadow: 0 1px 4px rgba(0,0,0,.75); }
+  /* 特效与白闪是 #screen-battle 直接子级（L3），铺满整屏并盖过磨砂题面 */
+  .b-fx, .b-flash { position: absolute; inset: 0; pointer-events: none; }
+  .b-fx { z-index: 7; }
+  .b-flash { z-index: 8; }
+
+  /* L2 前景磨砂题面：居中底部悬浮卡，不再左右分栏，透过磨砂能看见后层机甲与光效 */
+  .b-q { position: absolute; z-index: 5; left: 50%; transform: translateX(-50%); top: auto; bottom: 8px;
+    width: min(94%, 780px); max-height: 48%;
+    display: flex; flex-direction: column; gap: 5px; overflow: hidden; padding: 9px 12px;
+    border-radius: 22px; border: 1px solid rgba(255,255,255,.22);
+    background: linear-gradient(180deg, rgba(12,18,32,.52), rgba(12,18,32,.44));
+    box-shadow: 0 14px 40px rgba(0,0,0,.45), inset 0 1px 0 rgba(255,255,255,.18);
+    -webkit-backdrop-filter: blur(14px) saturate(1.2); backdrop-filter: blur(14px) saturate(1.2); }
+  /* 极端视口 / 系统字体放大时兜底可滚，保证「攻击！」按钮永不消失 */
+  .b-body { min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
+  .b-stem { background: linear-gradient(160deg, rgba(255,255,255,.16), rgba(0,0,0,.34)); text-shadow: 0 1px 4px rgba(0,0,0,.7); }
+  /* 老 WebView 无毛玻璃：题面改近实色底，同时把后层再压暗一档保住 4.5:1 对比度 */
+  @supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+    .b-q { background: linear-gradient(180deg, rgba(10,14,26,.93), rgba(10,14,26,.9)); }
+    .b-stage { --stage-bg-alpha: .34; }
+  }
+  /* 选项 1×4 横排：题目条变宽变扁，整屏高度让给后面的动画 */
+  .b-opts { grid-template-columns: repeat(4, 1fr); gap: 8px; }
+  /* 数字键盘（口算/填空）：左边显示输入，右边 7 列 2 行按键，和并排只占两行高，矮屏也完整可见 */
+  .b-num { display: flex; flex-direction: row; align-items: stretch; gap: 8px; }
+  .b-num-view { flex: none; width: 112px; min-height: 0; display: flex; align-items: center; justify-content: center;
+    font-size: 25px; padding: 2px 4px; margin: 0; letter-spacing: 2px; border-radius: 12px; }
+  .b-num-pad { flex: 1; grid-template-columns: repeat(7, 1fr); gap: 5px; }
+  .b-key { min-height: 44px; font-size: 20px; border-radius: 12px; padding: 0 2px; }
+  .b-key-go { grid-column: span 2; }
+  .b-q.num-q { max-height: 54%; }
+  .b-opt { min-height: 54px; font-size: 19px; padding: 5px 8px; background: rgba(255,255,255,.92); }
+  .b-opt-i { flex: none; }
+  .b-stem { min-height: 46px; }
+  /* 工具条（听一遍 / 慢一点 / 跳过这题）贴卡片右上角，不再单独占一行吃掉动画高度 */
+  .b-tools { position: absolute; right: 12px; top: 7px; gap: 6px; z-index: 2; }
+  .b-tools button { min-height: 34px; padding: 4px 9px; font-size: 13px; }
+  .b-tag { padding-right: 210px; }
+  /* 答错解析要占两行，临时放宽卡片高度（特效层 z7 仍浮在卡片之上） */
+  .b-q.judge-on { max-height: 64%; }
+  .b-judge { font-size: 15px; padding: 7px 10px; line-height: 1.45; }
+  .b-hero-img, .b-hero-art { width: 120px; height: 150px; }
+  .b-hero-emoji { font-size: 84px; }
+  .b-hero-shadow { width: 74px; height: 13px; }
+}
+/* ==== V611-LAYER-END ==== */
+/* ==== V611-TIGHT-BEGIN ==== 矮屏（横屏手机 <420px 高）再收一档：题面底部居中，主角与反派分列两侧 */
+@media (orientation: landscape) and (max-height: 420px) {
+  .b-q { bottom: 6px; padding: 6px 10px; gap: 4px; width: min(96%, 780px); max-height: 48%; }
+  .b-q.judge-on { max-height: 66%; }
+  .b-mon { right: 3.5%; top: 15%; width: 20%; }
+  .b-mon-tip { display: none; }
+  .b-mon-body { font-size: 60px; }
+  .b-mon.boss .b-mon-body { font-size: 74px; }
+  .b-mon.mecha .b-mon-body, .b-mon.mecha #bMonIco { height: 112px; }
+  .b-mon.mecha .b-mon-body svg.mc { height: 112px; }
+  .b-mon.mecha.boss .b-mon-body, .b-mon.mecha.boss #bMonIco { height: 132px; }
+  .b-mon.mecha.boss .b-mon-body svg.mc { height: 132px; }
+  .b-hero { left: 3.5%; bottom: 49%; }
+  .b-hero-img, .b-hero-art { width: 100px; height: 126px; }
+  .b-sc-city { bottom: 45%; height: 32% }
+  .b-hero-emoji { font-size: 68px; }
+  .b-hero-shadow { width: 62px; height: 11px; }
+  .b-opt { min-height: 54px; font-size: 18px; }
+  .b-stem { min-height: 42px; font-size: 24px; }
+  .b-key { min-height: 42px; font-size: 19px; }
+  .b-num-view { font-size: 22px; width: 92px; }
+  .b-q.num-q { max-height: 56%; }
+  .b-stem { font-size: 24px; min-height: 52px; }
+}
+/* ==== V611-TIGHT-END ==== */
+
+/* ==== V62-MECHA-BEGIN ==== robot 主题原创矢量机甲：五态演出（待机/冲刺/受击/变形/击破） */
+.b-hero-art { position: relative; display: block; margin: 0 auto; filter: drop-shadow(0 8px 12px rgba(0,0,0,.45)); }
+.b-hero-art svg.mc, .b-mon-body svg.mc { display: block; width: 100%; height: 100%; overflow: visible; }
+.b-mon-body { display: flex; align-items: center; justify-content: center; }
+.b-mon.mecha .b-mon-body { font-size: 0; height: 146px; }
+.b-mon.mecha #bMonIco { display: block; height: 146px; }
+.b-mon.mecha .b-mon-body svg.mc { width: auto; height: 146px; max-width: 100%; }
+.b-mon.mecha.boss .b-mon-body, .b-mon.mecha.boss #bMonIco { height: 172px; }
+.b-mon.mecha.boss .b-mon-body svg.mc { height: 172px; }
+/* 待机：呼吸悬浮 + 胸口能量核脉冲 + 目镜眨动（题面后方的柔和动态） */
+.b-hero-art svg.mc, .b-mon-body svg.mc { animation: mcIdle 2.8s ease-in-out infinite; transform-origin: 50% 92%; }
+.b-mon-body svg.mc { animation-duration: 3.4s; }
+@keyframes mcIdle { 0%, 100% { transform: translateY(0) scale(1) } 50% { transform: translateY(-5px) scale(1.022) } }
+.mc-core { animation: mcPulse 1.7s ease-in-out infinite; transform-origin: center; transform-box: fill-box; }
+@keyframes mcPulse { 0%, 100% { opacity: .82; transform: scale(1) } 50% { opacity: 1; transform: scale(1.12) } }
+[data-p="eye"] { animation: mcEye 3.9s ease-in-out infinite; }
+@keyframes mcEye { 0%, 90%, 100% { opacity: 1 } 95% { opacity: .28 } }
+.mc-wing, .mc-thrust, .mc-rotor, .mc-claw { transform-box: fill-box; transform-origin: center; }
+.mc-wing, .mc-thrust { animation: mcThr 1.1s ease-in-out infinite }
+.mc-rotor { animation: mcSpin 2.6s linear infinite }
+.mc-claw { animation: mcClaw 2.2s ease-in-out infinite }
+@keyframes mcThr { 0%, 100% { opacity: .55; transform: scaleY(1) } 50% { opacity: .95; transform: scaleY(1.22) } }
+@keyframes mcSpin { to { transform: rotate(360deg) } }
+@keyframes mcClaw { 0%, 100% { transform: rotate(0) } 50% { transform: rotate(-7deg) } }
+/* 变形 + 冲刺（答对触发，与 820ms 结果锁同频） */
+.b-hero.atk .b-hero-art svg.mc { animation: mcForm 820ms cubic-bezier(.3,.9,.3,1) }
+@keyframes mcForm {
+  0% { transform: scale(1) rotate(0) } 16% { transform: scale(1.1) rotate(-4deg) }
+  34% { transform: scale(.94) rotate(5deg) translateY(3px) } 62% { transform: scale(1.06) rotate(-2deg) }
+  100% { transform: scale(1) rotate(0) } }
+.b-hero.atk .mc-core { animation: mcCoreRush 820ms ease-out }
+@keyframes mcCoreRush { 0% { opacity: 1; transform: scale(1) } 30% { opacity: 1; transform: scale(1.5) } 100% { opacity: .85; transform: scale(1) } }
+/* 受击：整机高频抖动 + 白热描边 */
+.b-mon.hit .b-mon-body svg.mc { animation: mcHit 460ms steps(6, end) }
+@keyframes mcHit { 0%, 100% { filter: none; transform: translateX(0) }
+  25% { filter: brightness(2.4) saturate(.6) drop-shadow(0 0 10px #fff); transform: translateX(4px) }
+  60% { filter: brightness(1.7) drop-shadow(0 0 6px #ffd); transform: translateX(-3px) } }
+/* 击破：零件飞散 + 机体解体（debris 默认隐藏，只在 die 态炸开） */
+.mc-debris { opacity: 0 }
+.mc-debris > * { transform-box: fill-box; transform-origin: center }
+.b-mon.die .mc-debris { opacity: 1 }
+.b-mon.die .mc-debris > :nth-child(1) { animation: mcFly1 760ms ease-out forwards }
+.b-mon.die .mc-debris > :nth-child(2) { animation: mcFly2 760ms ease-out forwards }
+.b-mon.die .mc-debris > :nth-child(3) { animation: mcFly3 720ms ease-out forwards }
+.b-mon.die .mc-debris > :nth-child(4) { animation: mcFly4 720ms ease-out forwards }
+.b-mon.die .mc-debris > :nth-child(5) { animation: mcFly5 700ms ease-out forwards }
+@keyframes mcFly1 { to { transform: translate(-46px,-40px) rotate(-140deg); opacity: 0 } }
+@keyframes mcFly2 { to { transform: translate(52px,-26px) rotate(160deg); opacity: 0 } }
+@keyframes mcFly3 { to { transform: translate(-38px,34px) rotate(120deg); opacity: 0 } }
+@keyframes mcFly4 { to { transform: translate(44px,38px) rotate(-150deg); opacity: 0 } }
+@keyframes mcFly5 { to { transform: translate(6px,-64px) rotate(200deg); opacity: 0 } }
+.b-mon.die .b-mon-body svg.mc { animation: mcBreak 700ms ease-in forwards }
+@keyframes mcBreak { 0% { opacity: 1; transform: scale(1) } 28% { transform: scale(1.16) rotate(-8deg) }
+  100% { opacity: 0; transform: scale(.42) rotate(14deg) translateY(18px) } }
+/* 举盾挑衅（答错不结束）：机甲后仰 + 能量盾高亮 */
+.b-mon.taunt .b-mon-body svg.mc { animation: mcTaunt 640ms ease-out }
+@keyframes mcTaunt { 0%, 100% { transform: rotate(0) translateY(0) } 40% { transform: rotate(4deg) translateY(-6px) } }
+/* robot 主题场景：钢铁城市天际线（L1 内 z 序在角色之下）+ 能量光柱 + 地面反光 */
+.b-sc-city { position: absolute; left: 0; right: 0; bottom: 47%; height: 34%; color: rgba(38,52,86,.78);
+  pointer-events: none; opacity: calc(var(--stage-bg-alpha) * 1.75); filter: drop-shadow(0 6px 10px rgba(0,0,0,.35)); }
+.b-sc-city svg.mc-city { display: block; width: 100%; height: 100% }
+.b-stage.th-robot .b-sc-beam { display: block }
+.b-sc-beam { display: none; position: absolute; top: 0; bottom: 0; width: 12%; pointer-events: none; z-index: 1;
+  background: linear-gradient(180deg, rgba(111,227,255,.34), rgba(111,227,255,0) 72%);
+  filter: blur(6px); animation: mcBeam 3.6s ease-in-out infinite }
+.b-sc-beam.k1 { left: 18% }
+.b-sc-beam.k2 { left: 54%; animation-delay: 1.4s }
+.b-sc-beam.k3 { left: 84%; animation-delay: 2.4s }
+@keyframes mcBeam { 0%, 100% { opacity: .3 } 50% { opacity: .8 } }
+.b-stage.th-robot .b-sc-ground { box-shadow: inset 0 10px 26px rgba(111,227,255,.22) }
+@media (prefers-reduced-motion: reduce) {
+  .b-hero-art svg.mc, .b-mon-body svg.mc, .mc-core, .mc-wing, .mc-thrust, .mc-rotor, .mc-claw, .b-sc-beam { animation: none } }
+/* ==== V62-MECHA-END ==== */
+
+/* ==== V62-SHORT-BEGIN ==== 极矮横屏（<380px 高，如一加15 792×363）：题面再让一点高度给动画，键盘/选项整块可见 */
+@media (orientation: landscape) and (max-height: 380px) {
+  .b-q { max-height: 52%; padding: 5px 9px; gap: 3px; bottom: max(6px, env(safe-area-inset-bottom)); }
+  .b-q.num-q { max-height: 62%; }
+  .b-q.judge-on { max-height: 70%; }
+  .b-tag { font-size: 12px; }
+  .b-stem { min-height: 38px; font-size: 24px; }
+  .b-mon.mecha .b-mon-body, .b-mon.mecha #bMonIco { height: 96px; }
+  .b-mon.mecha .b-mon-body svg.mc { height: 96px; }
+  .b-hero-img, .b-hero-art { width: 88px; height: 110px; }
+  /* 键盘高度随视口收缩：393px 视口 42px、363px 40px、320px 38px，13 键完整可见 */
+  .b-num { gap: 6px; }
+  .b-num-pad { gap: 4px; }
+  .b-key { min-height: clamp(38px, 11vh, 42px); font-size: 18px; }
+  .b-num-view { width: 84px; font-size: 21px; }
+  .b-opt { min-height: 50px; font-size: 17px; }
+  .b-tools button { min-height: 30px; font-size: 12px; padding: 3px 7px; }
+  .b-tag { padding-right: 196px; }
+}
+/* ==== V62-SHORT-END ==== */
