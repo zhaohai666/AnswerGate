@@ -549,6 +549,88 @@ await S('23 存档双备份：原生文件落盘 + 导出文本', async () => {
   return `备份时间 ${new Date(st.at).toLocaleTimeString('zh-CN')}｜${(st.files || []).map((f) => f.where + ' ' + (f.exists ? Math.round(f.bytes / 1024) + 'KB' : '无')).join(' + ')}｜导出文本 ${txt.split('|')[1]} 字符`;
 });
 
+await S('24 家长门：真点数字键盘解锁 + 弹框热区', async () => {
+  await evl('(function(){App.go("home");return 1})()'); await sleep(400);
+  await evl('(function(){Settings.relock&&Settings.relock();return 1})()');
+  await tap('#btnSettings'); await sleep(1000);
+  const geo = await evl(`(function(){
+    var pad=[].slice.call(document.querySelectorAll('#pinPad .g-padb'));
+    var bs=[].slice.call(document.querySelectorAll('#gLock .ov-btns .ov-b'));
+    var small=[], sizes=[];
+    pad.forEach(function(b){var r=b.getBoundingClientRect();sizes.push(Math.round(Math.min(r.width, r.height)));if(r.width<40||r.height<40)small.push(b.textContent);});
+    bs.forEach(function(b){var r=b.getBoundingClientRect();sizes.push(Math.round(Math.min(r.width, r.height)));if(r.width<60||r.height<44)small.push((b.id||b.textContent)+':'+Math.round(r.width)+'x'+Math.round(r.height));});
+    var c=document.querySelector('#gLock .g-pin'), rc=c?c.getBoundingClientRect():null;
+    return {pad:pad.length, small:small, minH:Math.min.apply(null,sizes), card:rc?{t:Math.round(rc.top),b:Math.round(rc.bottom),w:Math.round(rc.width)}:null, vh:innerHeight, vw:innerWidth, ro:!!(document.getElementById('pinIn')&&document.getElementById('pinIn').readOnly)};
+  })()`);
+  await shot('33-parent-pin');
+  must(geo.pad === 12, 'PIN 数字键盘键数不为 12：' + geo.pad);
+  must(geo.ro, 'PIN 输入框未设为只读（横屏会弹系统键盘遮挡按钮）');
+  must(!geo.small.length, '按钮热区过小：' + geo.small.join(' , '));
+  must(geo.card && geo.card.t >= 0 && geo.card.b <= geo.vh + 1, 'PIN 卡超出横屏视口：' + JSON.stringify(geo.card) + ' vh=' + geo.vh);
+  const tapKey = async (d) => { await evl(`(function(){var b=[].filter.call(document.querySelectorAll('#pinPad .g-padb'),function(x){return x.getAttribute('data-d')==='${d}'})[0];if(b)b.click();return !!b})()`); await sleep(140); };
+  for (const d of ['1', '2', '3', '4']) await tapKey(d);
+  await sleep(800);
+  const bad = await evl(`({lock:!document.getElementById('gLock').hidden,val:(document.getElementById('pinIn')||{}).value||''})`);
+  must(bad.lock === true, '错误密码 1234 竟然解锁了家长区');
+  must(bad.val === '', '密码错误后未清空输入框');
+  for (const d of ['2', '5', '8', '0']) await tapKey(d);
+  await sleep(1100);
+  const un = await evl(`({lock:document.getElementById('gLock').hidden,main:!document.getElementById('gMain').hidden,tab:(document.querySelector('#gTabs .g-tab.on')||{}).textContent||''})`);
+  must(un.lock === true && un.main === true, '默认密码 2580 用数字键盘进不去设置：' + JSON.stringify(un));
+  return `12 键｜最小热区 ≥${geo.minH}px｜卡高 ${geo.card.b - geo.card.t}/${geo.vh}｜错码拦截✓ 清空✓｜2580 解锁✓（分组 ${un.tab}）`;
+});
+
+await S('25 闯关动画主题：三套打怪演出生效', async () => {
+  await click('玩法', '#gTabs'); await sleep(700);
+  const chips = await evl(`[].map.call(document.querySelectorAll('#gBody [data-seg="theme"]'),function(b){return b.getAttribute('data-v')}).join(',')`);
+  must(chips === 'classic,plant,ultra,robot', '主题选项不全：' + chips);
+  const note = await evl(`(document.querySelector('.g-theme')||{}).textContent||''`);
+  must(/主角/.test(note) && /弹道/.test(note), '主题说明未展示主角/弹道：' + note.slice(0, 40));
+  const T = await evl('Battle.THEMES');
+  const picked = async (k) => { await evl(`(function(){var b=[].filter.call(document.querySelectorAll('#gBody [data-seg="theme"]'),function(x){return x.getAttribute('data-v')==='${k}'})[0];if(b)b.click();return !!b})()`); await sleep(500); };
+  const log = [];
+  for (const k of ['plant', 'ultra', 'robot']) {
+    await picked(k);
+    must((await evl('Store.settings().theme')) === k, '主题 ' + k + ' 未写入存档');
+    await shot('34-theme-' + k);
+    await evl('(function(){App.go("home");Battle.stop&&Battle.stop();return 1})()'); await sleep(400);
+    await evl('(function(){Battle.open({subj:"chinese",mode:"quest",level:1,grade:Store.grade()});return 1})()');
+    await evl('(function(){App.go("battle");return 1})()'); await sleep(1300);
+    const v = await evl(`({cls:document.getElementById('bStage').className,hero:(document.querySelector('.b-hero-emoji')||{}).textContent||'',mon:document.getElementById('bMonIco').textContent,mode:document.getElementById('bMode').textContent,decor:[].map.call(document.querySelectorAll('#bDecor i'),function(n){return n.textContent})})`);
+    must(new RegExp('th-' + k).test(v.cls), '主题 ' + k + ' 舞台类名未生效：' + v.cls);
+    must(v.hero === T[k].hero, '主题 ' + k + ' 主角未换：' + v.hero);
+    must(T[k].mons.indexOf(v.mon.trim()) >= 0, '主题 ' + k + ' 敌人牌面未换：' + v.mon);
+    must(v.mode.indexOf(T[k].n) >= 0, '主题 ' + k + ' HUD 未标注：' + v.mode);
+    must(v.decor.some((d) => T[k].decor.indexOf(d) >= 0), '主题 ' + k + ' 场景装饰未换：' + v.decor.join(''));
+    let right = await evl('(function(){var S=Battle.state(),q=S.qs[S.i];return q&&q.k==="c"?String(q.ans):""})()');
+    for (let i = 0; i < 6 && right === ''; i++) { await evl('(function(){Battle.next();return 1})()'); await sleep(800); right = await evl('(function(){var S=Battle.state(),q=S.qs[S.i];return q&&q.k==="c"?String(q.ans):""})()'); }
+    await watchFx();
+    let shotTxt = '';
+    for (let i = 0; i < 10; i++) {
+      await evl(`(function(){var o=document.querySelectorAll('#bBody .b-opt');if(o[${right}])o[${right}].click();return 1})()`);
+      await sleep(120);
+      shotTxt = await evl(`[].map.call(document.querySelectorAll('.b-shot'),function(n){return n.textContent}).join('')`);
+      if (shotTxt) break;
+      if ((await readFx()).shot > 0) break;
+    }
+    await sleep(400);
+    const fx = await readFx();
+    if (shotTxt) must(T[k].shot.indexOf(Array.from(shotTxt)[0]) >= 0, '主题 ' + k + ' 弹道符号未换：' + shotTxt);
+    else must(fx.shot >= 1, '主题 ' + k + ' 无弹道节点');
+    await shot('35-battle-' + k);
+    await evl('(function(){if(window.__fx)window.__fx=null;Battle.leave();return 1})()'); await sleep(600);
+    log.push(`${T[k].chip}${T[k].n}：主角${v.hero} 敌人${v.mon.trim()} 弹道${shotTxt || '⭐'} 特效${fx.spark}/${fx.boom}`);
+  }
+  /* 主题要随存档持久化：杀进程重启后仍是所选主题 */
+  await evl('(function(){App.go("home");Store.setSettings({theme:"robot"});return 1})()'); await sleep(500);
+  sh(['shell', 'am', 'force-stop', PKG]); await sleep(1200);
+  sh(['shell', 'am', 'start', '-n', PKG + '/.MainActivity']); await sleep(2600); await reconnect();
+  const back = await evl('(function(){return Store.settings().theme})()');
+  await evl('(function(){Store.setSettings({theme:"classic"});Store.backupNow&&Store.backupNow();return 1})()'); await sleep(400);
+  must(back === 'robot', '重启后主题未保持：' + back);
+  return log.join('｜') + `｜重启后主题=${back}`;
+});
+
 console.log('\n======== v6 模拟器/真机验收（FRD 口径） ========');
 console.log(results.join('\n'));
 const bad = results.filter((r) => r.startsWith('❌')).length;

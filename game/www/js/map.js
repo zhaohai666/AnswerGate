@@ -101,7 +101,14 @@
       '<div class="ov-row"><span>目标</span><b>答够 ' + need + ' 题即通关，不设正确率门槛</b></div>' +
       '<div class="ov-row"><span>玩法</span><b>答对才攻击；答错不扣血、不结束，看答案继续</b></div>' +
       '<div class="ov-row"><span>难度</span><b>' + ['简单', '普通', '困难'][d - 1] + (cur === 'math' ? ' · ' + (mod() === 'fun' ? '趣味数学' : '常规计算') : '') + '</b></div>' +
-      '<div class="ov-row"><span>出场</span><b>' + mons.map(function (m) { return m.ico + m.name + ' ' + m.hp + '血'; }).join('　') + '</b></div>' +
+      '<div class="ov-row"><span>出场</span><b>' + mons.map(function (m, i) {
+        var ic = (window.Battle && window.Battle.monIco) ? window.Battle.monIco(m, i) : m.ico;
+        return ic + m.name + ' ' + m.hp + '血';
+      }).join('　') + '</b></div>' +
+      '<div class="ov-row"><span>动画</span><b>' + (function () {
+        var T = (window.Battle && window.Battle.THEMES) || {}, t = (window.Battle && window.Battle.theme()) || T.classic || {};
+        return (t.chip || '🚪') + ' ' + (t.n || '经典之门') + ' · 主角 ' + (t.hero || '🦊 小狐') + ' · 弹道 ' + (t.shot || []).join(' ');
+      })() + '</b></div>' +
       '<div class="ov-row"><span>含题型</span><b>' + (names.join('、') || '自动') + (pool.length > names.length ? ' 等 ' + pool.length + ' 类' : '') + '</b></div>' +
       (!caps.canSay ? '<div class="ov-warn">⚠️ 本机语音识别不可用或麦克风被关闭，听说题会自动跳过（不会算错）</div>' : '') +
       '<div class="ov-btns"><button class="ov-b main" id="lvGo">开始闯关 ⚔️</button><button class="ov-b" id="lvNo">再看看</button></div>' +

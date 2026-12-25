@@ -346,3 +346,69 @@ html, body { height: 100%; overflow: hidden; }
   .b-shield { position:absolute; right:-6%; top:-8%; font-size:24px; opacity:0; }
   .b-mon.taunt .b-shield { animation: shieldIn .6s ease; }
 }
+
+/* ===================== 闯关动画主题（植物大战僵尸 / 奥特曼大战怪兽 / 大战变形金刚） ===================== */
+/* 三套主题只换舞台美术与弹道配色，不改题型与判定；后定义，优先级高于 .snow/.night/.lava */
+.b-stage.th-plant .b-sc-sky { background: linear-gradient(180deg, #9FE7FF 0%, #D9F7B8 62%, #F4FFD0 100%); }
+.b-stage.th-plant .b-sc-sun { content: '☀️'; filter: drop-shadow(0 0 12px rgba(255, 222, 96, .85)); }
+.b-stage.th-plant .b-sc-hill { background: linear-gradient(180deg, #7ED957, #3FA34D); }
+.b-stage.th-plant .b-sc-ground { background: linear-gradient(180deg, #6BCB77 0%, #2F8F4E 100%); }
+.b-stage.th-plant .b-mon-body > span:first-child { filter: grayscale(.4) brightness(.92) drop-shadow(0 4px 8px rgba(20, 60, 20, .35)); }
+.b-stage.th-plant .b-shot { text-shadow: 0 0 12px rgba(140, 233, 154, .95); }
+.b-stage.th-plant .b-trail { background: radial-gradient(circle, rgba(140, 233, 154, .9), rgba(140, 233, 154, 0)); }
+.b-stage.th-plant .b-boom { border-color: rgba(140, 233, 154, .95); }
+
+.b-stage.th-ultra .b-sc-sky { background: linear-gradient(180deg, #0B1440 0%, #2B1E6E 55%, #6C3FA8 100%); }
+.b-stage.th-ultra .b-sc-sun { filter: drop-shadow(0 0 16px rgba(120, 220, 255, .9)); }
+.b-stage.th-ultra .b-sc-hill { background: linear-gradient(180deg, #26356E, #101A46); }
+.b-stage.th-ultra .b-sc-ground { background: linear-gradient(180deg, #2E3A72 0%, #12183C 100%); }
+.b-stage.th-ultra .b-mon-body > span:first-child { filter: drop-shadow(0 0 12px rgba(111, 227, 255, .75)); }
+.b-stage.th-ultra .b-shot { text-shadow: 0 0 14px rgba(160, 235, 255, 1), 0 0 26px rgba(255, 255, 255, .6); }
+.b-stage.th-ultra .b-trail { background: radial-gradient(circle, rgba(160, 235, 255, .95), rgba(160, 235, 255, 0)); }
+.b-stage.th-ultra .b-boom { border-color: rgba(160, 235, 255, .95); box-shadow: 0 0 26px rgba(120, 220, 255, .7); }
+.b-stage.th-ultra .b-hero-emoji { filter: drop-shadow(0 0 14px rgba(255, 240, 150, .9)); }
+
+.b-stage.th-robot .b-sc-sky { background: linear-gradient(180deg, #17202E 0%, #37455C 58%, #6E7F96 100%); }
+.b-stage.th-robot .b-sc-sun { filter: drop-shadow(0 0 14px rgba(255, 184, 77, .8)); }
+.b-stage.th-robot .b-sc-hill { background: linear-gradient(180deg, #46586E, #222C3B); }
+.b-stage.th-robot .b-sc-ground { background: repeating-linear-gradient(180deg, #3A465A 0 12px, #333E50 12px 24px); }
+.b-stage.th-robot .b-mon-body > span:first-child { filter: drop-shadow(0 4px 6px rgba(0, 0, 0, .5)) saturate(1.15); }
+.b-stage.th-robot .b-shot { text-shadow: 0 0 12px rgba(255, 184, 77, .95); }
+.b-stage.th-robot .b-trail { background: radial-gradient(circle, rgba(255, 184, 77, .9), rgba(255, 184, 77, 0)); }
+.b-stage.th-robot .b-boom { border-color: rgba(255, 184, 77, .95); }
+.b-stage.th-robot .b-hero-emoji { filter: drop-shadow(0 0 12px rgba(111, 227, 255, .8)); }
+
+/* 主题下的主角牌面：不用狐狸贴图时给个底座光环，避免像浮空表情 */
+.b-stage.th-plant .b-hero-shadow, .b-stage.th-ultra .b-hero-shadow, .b-stage.th-robot .b-hero-shadow {
+  background: radial-gradient(ellipse at center, rgba(255, 255, 255, .5), rgba(255, 255, 255, 0) 70%);
+}
+/* 设置页主题说明 */
+.g-theme { line-height: 1.75; }
+
+/* ===== 家长密码卡：横屏必须一屏放得下 =====
+   实测 v6.0 的 PIN 卡在 802×393 视口里高 509px（顶部 76 → 底部 585），
+   「进入设置」按钮被顶出屏幕外，这就是用户反馈「设置无法进去、默认密码打不开」的直接原因。
+   这里把卡片改成左右两栏（左说明+输入，右数字键盘），并让容器可滚动兜底。 */
+@media (orientation: landscape) {
+  .g-lock { padding: 8px 0; align-items: start; overflow-y: auto; }
+  .g-pin {
+    display: grid; grid-template-columns: minmax(180px, 1fr) minmax(148px, 190px); gap: 4px 16px;
+    align-content: center; text-align: left; width: min(620px, 94%); max-width: 620px; padding: 12px 16px;
+  }
+  .g-pin-t { grid-column: 1 / -1; font-size: 20px; }
+  .g-pin-d { grid-column: 1 / -1; font-size: 12.5px; line-height: 1.45; margin: 2px 0 6px; }
+  .g-pin-i { grid-column: 1; grid-row: 3; align-self: start; min-height: 46px; font-size: 22px; letter-spacing: 10px; margin: 0 0 6px; }
+  .g-pad { grid-column: 2; grid-row: 3; gap: 6px; margin: 0; }
+  .g-padb { min-height: 40px; font-size: 17px; border-radius: 12px; }
+  .g-pin .ov-btns { grid-column: 1 / -1; grid-row: 4; margin: 4px 0 0; }
+  .g-pin .ov-b { min-height: 46px; font-size: 16px; }
+}
+/* 矮屏再压一档，保证键盘 + 按钮 + 说明全部可见 */
+@media (orientation: landscape) and (max-height: 420px) {
+  .g-pin { gap: 2px 12px; padding: 9px 14px; }
+  .g-pin-t { font-size: 18px; }
+  .g-pin-d { font-size: 11.5px; line-height: 1.4; margin: 1px 0 5px; }
+  .g-pad { gap: 5px; }
+  .g-padb { min-height: 40px; font-size: 16px; }
+  .g-pin .ov-b { min-height: 44px; font-size: 15px; }
+}

@@ -101,7 +101,8 @@
     el.who.textContent = (p.avatar || '🦊') + ' ' + (p.name || '') + ' · ' + grade + '年级';
     paintHero(p);
     paintScene();
-    el.mode.textContent = mode === 'quest' ? CONTENT.levelName(subj, level) : ({ free: '自由练习', spec: '专项练习', redo: '错题重打' }[mode] || '练习');
+    el.mode.textContent = (mode === 'quest' ? CONTENT.levelName(subj, level) : ({ free: '自由练习', spec: '专项练习', redo: '错题重打' }[mode] || '练习')) +
+      (TH().key === 'classic' ? '' : ' · ' + TH().chip + TH().n);
     Sound.bgm && Sound.bgm('battle');
     render();
     return true;
@@ -111,7 +112,8 @@
     S.mon = S.mons[S.mi];
     S.hp = S.mon ? S.mon.hp : 0;
     if (!S.hp) { S.mi = 0; S.mon = S.mons[0]; S.hp = S.mon.hp; }
-    el.monIco.textContent = S.mon.ico;
+    S.ico = monIco(S.mon, S.mi);
+    el.monIco.textContent = S.ico;
     el.mon.classList.remove('die');
     el.monName.textContent = S.mon.name;
     el.monTip.textContent = S.mon.boss ? 'BOSS！多点几下定能打过！' : '答对一题就能攻击一次！';
@@ -121,7 +123,7 @@
       el.mon.classList.remove('b-mon-spawn'); void el.mon.offsetWidth;
       el.mon.classList.add('b-mon-spawn');
       Sound.sfx(S.mon.boss ? 'boss' : 'spawn');
-      pop(S.mon.ico + ' ' + S.mon.name + ' 出现！', 0, -60, '#FF9F2E');
+      pop(S.ico + ' ' + S.mon.name + ' 出现！', 0, -60, '#FF9F2E');
       if (S.mon.boss && el.stage) { el.stage.classList.add('bossin'); setTimeout(function () { el.stage.classList.remove('bossin'); }, 700); }
     }
   }
@@ -143,6 +145,30 @@
   ];
   var SUB_DECOR = { chinese: '📜', math: '🧮', english: '🔤', general: '🔭', custom: '📝' };
 
+  /* ===== 闯关动画主题（家长设置 → 玩法 → 闯关动画）===== */
+  /* 每套主题换的是「打怪演出」：主角形象、敌人牌面、弹道符号、场景配色、命中特效与击杀台词 */
+  var THEMES = {
+    classic: { key: 'classic', n: '经典之门', chip: '🚪', hero: '', mons: null, boss: '', shot: ['⭐', '🔥', '⚡'],
+      decor: null, cloud: '', fx: ['#FFD166', '#5BE0A8', '#6FE3FF', '#FF9F2E'], ko: '被打跑啦！' },
+    plant: { key: 'plant', n: '植物大战僵尸', chip: '🌻', hero: '🌻', mons: ['🧟', '🧟‍♂️', '🧟‍♀️', '🧟'], boss: '🧟‍♂️',
+      shot: ['🟢', '🌻', '☀️'], decor: ['🌿', '🍄', '🌷', '🪴', '🌼', '🍃'], cloud: '🌤️',
+      fx: ['#8CE99A', '#FFD166', '#69DB7C', '#FF9F2E'], ko: '被豌豆打倒，化成肥料啦！' },
+    ultra: { key: 'ultra', n: '奥特曼大战怪兽', chip: '🦸', hero: '🦸', mons: ['👾', '🛸', '🦖', '🐙'], boss: '🐉',
+      shot: ['✨', '💥', '🌟'], decor: ['🏙️', '🌃', '🛰️', '🌆', '⚡', '🌙'], cloud: '🌙',
+      fx: ['#6FE3FF', '#FFD166', '#FFFFFF', '#9F7CFF'], ko: '被光之光线打回宇宙啦！' },
+    robot: { key: 'robot', n: '大战变形金刚', chip: '🤖', hero: '🤖', mons: ['👾', '🛸', '⚙️', '🦾'], boss: '🛸',
+      shot: ['🚀', '💥', '⚙️'], decor: ['⚙️', '🔩', '🔧', '💾', '🔋', '🛞'], cloud: '🛰️',
+      fx: ['#FFB84D', '#C0C8D8', '#6FE3FF', '#FF7A6B'], ko: '被打得零件乱飞！' }
+  };
+  /** 当前动画主题（读家长设置，未设置时用经典） */
+  function TH() { var k = (Store.settings() || {}).theme || 'classic'; return THEMES[k] || THEMES.classic; }
+  /** 当前主题下的敌人牌面（BOSS 用专属形象） */
+  function monIco(m, mi) {
+    var t = TH();
+    if (!t.mons || !m) return (m && m.ico) || '👻';
+    return (m.boss && t.boss) ? t.boss : t.mons[(mi || 0) % t.mons.length];
+  }
+
   /** 场景主题：关卡越靠后越「难缠」，第 10 关固定火山 BOSS 场 */
   function paintScene() {
     if (!el.stage) return;
@@ -152,10 +178,12 @@
     else if (lv >= 8) sc = SCENES[2];
     else if (lv >= 5) sc = SCENES[1];
     else sc = SCENES[0];
-    el.stage.classList.remove('snow', 'night', 'lava');
+    var th = TH();
+    el.stage.classList.remove('snow', 'night', 'lava', 'th-plant', 'th-ultra', 'th-robot');
     if (sc.cls) el.stage.classList.add(sc.cls);
+    if (th.key !== 'classic') el.stage.classList.add('th-' + th.key);
     var html = '';
-    var picks = sc.decor.slice(0, 5).concat([SUB_DECOR[S.subj] || '⭐']);
+    var picks = (th.decor || sc.decor).slice(0, 5).concat([SUB_DECOR[S.subj] || '⭐']);
     for (var i = 0; i < picks.length; i++) {
       var left = 4 + i * (92 / picks.length) + (i % 2 ? 3 : 0);
       var bottom = 14 + (i % 3) * 5;
@@ -168,12 +196,12 @@
     }
     if (el.decor) el.decor.innerHTML = html;
     var t = el.stage.querySelector('.b-sc-cloud.k3');
-    if (t) t.textContent = sc.cls === 'night' ? '🌕' : (sc.cls === 'snow' ? '🌨️' : '⛅');
+    if (t) t.textContent = th.cloud || (sc.cls === 'night' ? '🌕' : (sc.cls === 'snow' ? '🌨️' : '⛅'));
   }
 
   /** 主角形象：默认用内置小狐插画，选了其它头像时用 emoji */
   function paintHero(p) {
-    var av = p.avatar || '🦊';
+    var av = TH().hero || p.avatar || '🦊';   /* 主题优先：向日葵 / 奥特曼 / 机器人主角 */
     if (el.heroName) el.heroName.textContent = p.name || '小狐';
     if (!el.hero) return;
     if (av === '🦊') {
@@ -508,7 +536,8 @@
     Sound.sfx('swing');
 
     /* 弹道 + 拖尾 */
-    var shot = fxNode('b-shot', crit ? '🔥' : ((S.mon && S.mon.boss) ? '⚡' : '⭐'), from.x + 6, from.y - 16);
+    var sh = TH().shot;
+    var shot = fxNode('b-shot', crit ? sh[1] : ((S.mon && S.mon.boss) ? sh[2] : sh[0]), from.x + 6, from.y - 16);
     fly(shot, to.x - from.x, to.y - from.y + 8, 260, 'cubic-bezier(.2,.55,.5,1)');
     shot.style.opacity = '0';
     for (var i = 0; i < 4; i++) {
@@ -540,9 +569,9 @@
         Store.addMonsters(1);
         el.mon.classList.add('die');
         Sound.sfx('boom');
-        burst(to.x, to.y, 16, ['#FFD166', '#5BE0A8', '#6FE3FF', '#FF9F2E']);
+        burst(to.x, to.y, 16, TH().fx);
         coinsFly(to.x, to.y, crit ? 6 : 4);
-        pop(S.mon.ico + ' 被打跑啦！', 0, -40, '#5BE0A8');
+        pop(S.ico + ' ' + TH().ko, 0, -40, '#5BE0A8');
       }
     }, 320);
   }
@@ -578,18 +607,24 @@
     j.className = 'b-judge ' + kind;
     var html = '<div class="b-judge-main">' + (kind === 'right' ? '⚔️ ' : '💛 ') + esc(text) + '</div>';
     if (kind === 'wrong') {
-      html += '<div class="b-judge-ans">正确答案：<b>' + esc(ansText(q)) + '</b></div>';
+      var at = ansText(q);
+      if (at) html += '<div class="b-judge-ans">' + (q.k === 'say' || q.k === 'read' ? '可以说：' : '正确答案：') + '<b>' + esc(at) + '</b></div>';
       if (Store.settings().showAnswer && q.why) html += '<div class="b-judge-why">' + esc(q.why) + '</div>';
       if (Store.settings().showAnswer) html += '<div class="b-judge-tip">已放进入错题本，练两次就掌握啦。</div>';
     }
     j.innerHTML = html;
   }
   function ansText(q) {
-    if (q.ansText) return q.ansText;
-    if (q.k === 'c') return q.opts[q.ans];
-    if (q.k === 'j') return q.ans ? '对' : '错';
-    if (q.k === 'o') return (q.ans || []).join(' ');
-    return String(q.ans == null ? '' : q.ans);
+    var t = q.ansText;
+    if (t == null || t === 'undefined' || t === 'null') t = '';
+    if (!t && q.k === 'c') t = (q.opts || [])[q.ans];
+    if (!t && q.k === 'j') t = q.ans ? '对' : '错';
+    if (!t && q.k === 'o') t = (q.ans || []).join(' ');
+    /* 口语/朗读题没有「标准答案」，用示范说法代替 */
+    if (!t && (q.say || q.al)) t = q.say || q.al;
+    if (!t && Array.isArray(q.kws) && q.kws.length) t = q.kws.join('、');
+    if (t == null || t === 'undefined' || t === 'null') t = '';
+    return String(t);
   }
   function markRight(q) {
     var opts = el.body.querySelectorAll('.b-opt');
@@ -733,5 +768,5 @@
   function running() { return !!S; }
   function state() { return S; }
 
-  global.Battle = { open: open, startLevel: startLevel, startPractice: startPractice, stop: stop, running: running, state: state, leave: leave, defaultMathMod: defaultMathMod };
+  global.Battle = { open: open, startLevel: startLevel, startPractice: startPractice, stop: stop, running: running, state: state, leave: leave, defaultMathMod: defaultMathMod, THEMES: THEMES, theme: TH, monIco: monIco };
 })(window);

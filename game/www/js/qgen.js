@@ -64,7 +64,15 @@
       if (!(o.ans >= 0 && o.ans < 4)) return null;
       if (o.ansText && String(o.ansText) !== String(o.opts[o.ans])) o.ansText = String(o.opts[o.ans]);
     }
-    if (!o.ansText) o.ansText = (o.k === 'c') ? String(o.opts[o.ans]) : (o.k === 'j' ? (o.ans ? '对' : '错') : String(o.ans));
+    if (!o.ansText) {
+      /* 参考答案文本：选择题取正确选项，判断题取对/错，排序题取序列，口语/朗读题取示范说法 */
+      if (o.k === 'c') o.ansText = String((o.opts || [])[o.ans] == null ? '' : o.opts[o.ans]);
+      else if (o.k === 'j') o.ansText = o.ans ? '对' : '错';
+      else if (Array.isArray(o.ans)) o.ansText = o.ans.join(' ');
+      else if (o.say || o.al) o.ansText = String(o.say || o.al);
+      else o.ansText = String(o.ans == null ? '' : o.ans);
+      if (o.ansText === 'undefined' || o.ansText === 'null') o.ansText = '';
+    }
     if (!o.id) o.id = o.subj + '-' + o.ty + '-' + String(o.stem).replace(/\s/g, '').slice(0, 40);
     return o;
   }

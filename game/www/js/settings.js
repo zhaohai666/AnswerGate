@@ -17,6 +17,9 @@
     U.on(document.getElementById('gBack'), 'click', function () { Sound.sfx('tap'); if (!locked) return App.back(); App.go('home'); });
   }
 
+  /** 重新上锁（回归用例 / 家长主动退出时用；正常离开设置页不会重复要密码） */
+  function relock() { unlocked = false; }
+
   function show() {
     mount();
     /* 本次已经进入过家长区就不再重复要密码（否则刚解锁就被 show() 打回锁屏） */
@@ -28,17 +31,33 @@
 
   /* ---------- 家长密码 ---------- */
   function renderLock() {
-    var pin = Store.settings().pin || '';
     var box = document.getElementById('gLock');
-    box.innerHTML = '<div class="g-pin"><div class="g-pin-t">家长区</div><div class="g-pin-d">设置里的题库、年级、清空数据等操作需要 4 位密码，防止孩子自己改动。<br>默认密码 <b>2580</b>，解锁后可在「数据」里修改。</div>' +
-      '<input class="g-pin-i" id="pinIn" type="password" inputmode="numeric" maxlength="4" placeholder="••••">' +
-      '<button class="ov-b main" id="pinOk">进入设置</button>' +
-      '<button class="ov-b" id="pinSkip">直接玩，不进设置</button></div>';
-    U.on(box.querySelector('#pinOk'), 'click', function () {
-      var v = box.querySelector('#pinIn').value;
-      if (v === (Store.settings().pin || '2580')) { unlocked = true; Sound.sfx('ok'); show(); }
-      else { Sound.sfx('wrong'); U.toast('密码不对'); }
+    var keys = ['1', '2', '3', '4', '5', '6', '7', '8', '9', 'C', '0', '\u232B'];
+    /* 横屏弹出系统键盘会盖住按钮（用户反馈「输完密码点不到」），所以自带数字键盘，输入框只读 */
+    box.innerHTML = '<div class="g-pin"><div class="g-pin-t">🔒 家长区</div><div class="g-pin-d">改题库、年级、清空数据需要 4 位密码。<br>默认密码 <b>2580</b>（「数据」里可改），点下面的数字键盘输入，满 4 位自动进入。</div>' +
+      '<input class="g-pin-i" id="pinIn" type="password" readonly maxlength="4" placeholder="• • • •">' +
+      '<div class="g-pad" id="pinPad">' + keys.map(function (d) { return '<button class="g-padb" data-d="' + d + '">' + d + '</button>'; }).join('') + '</div>' +
+      '<div class="ov-btns"><button class="ov-b main" id="pinOk">进入设置</button><button class="ov-b" id="pinSkip">直接玩，不进设置</button></div></div>';
+    var inp = box.querySelector('#pinIn');
+    function tryOpen() {
+      var v = inp.value || '';
+      if (v === (Store.settings().pin || '2580')) { unlocked = true; Sound.sfx('ok'); show(); return true; }
+      Sound.sfx('wrong'); U.toast('密码不对，再试一次');
+      inp.value = '';
+      return false;
+    }
+    U.on(box.querySelector('#pinPad'), 'click', function (e) {
+      var b = e.target && e.target.closest ? e.target.closest('.g-padb') : null;
+      if (!b) return;
+      var d = b.getAttribute('data-d');
+      if (d === 'C') { inp.value = ''; Sound.sfx('tap'); return; }
+      if (d === '\u232B') { inp.value = inp.value.slice(0, -1); Sound.sfx('tap'); return; }
+      if (inp.value.length >= 4) return;
+      inp.value += d; Sound.sfx('tap');
+      if (inp.value.length === 4) setTimeout(tryOpen, 240);
     });
+    U.on(box.querySelector('#pinOk'), 'click', tryOpen);
+    U.on(inp, 'keydown', function (e) { if (e.key === 'Enter') tryOpen(); });
     U.on(box.querySelector('#pinSkip'), 'click', function () { App.go('home'); });
   }
 
@@ -52,7 +71,14 @@
     var body = document.getElementById('gBody');
     var h = '';
     if (tab === 'play') {
-      h += sw('sfx', '音效', '答对/攻击/通关提示音') + sw('bgm', '背景音乐', '轻音乐循环') + sw('shake', '震动反馈', '命中与通关时轻震') +
+      h += '<div class="g-sec">🎬 闯关动画（打怪演出风格）</div>' +
+        seg('theme', '动画主题', [
+          { v: 'classic', n: '🚪 经典小狐' },
+          { v: 'plant', n: '🌻 植物大战僵尸' },
+          { v: 'ultra', n: '🦸 奥特曼大战怪兽' },
+          { v: 'robot', n: '🤖 大战变形金刚' }
+        ]) + themeNote() +
+        sw('sfx', '音效', '答对/攻击/通关提示音') + sw('bgm', '背景音乐', '轻音乐循环') + sw('shake', '震动反馈', '命中与通关时轻震') +
         sw('mic', '麦克风与听说题', '关闭后自动跳过听说题，其余功能照常') +
         seg('rate', '朗读语速', [{ v: 'slow', n: '慢' }, { v: 'normal', n: '正常' }]) +
         sw('showAnswer', '答案提示', '答错时展示正确答案与解析（关闭仍会记入错题本）') +
@@ -126,6 +152,16 @@
     return '<label class="g-sw"><span><b>' + label + '</b>' + (note ? '<i>' + esc(note) + '</i>' : '') + '</span>' +
       '<button class="g-toggle' + (v ? ' on' : '') + '" data-sw="' + k + '">' + (v ? '开' : '关') + '</button></label>';
   }
+  /** 主题说明：让孩子/家长看清每套动画换了什么（主角、敌人、弹道、击杀台词） */
+  function themeNote() {
+    var T = (window.Battle && window.Battle.THEMES) || {};
+    var cur = Store.settings().theme || 'classic', t = T[cur] || T.classic || {};
+    var line = '主角 <b>' + (t.hero || '🦊 小狐') + '</b>　敌人 <b>' + (t.mons ? t.mons.slice(0, 3).join(' ') : '👻 学科小妖') +
+      '</b>　弹道 <b>' + (t.shot || []).join(' ') + '</b>';
+    return '<div class="g-note g-theme">当前：<b>' + (t.chip || '🚪') + ' ' + (t.n || '经典之门') + '</b><br>' + line +
+      (t.ko ? '<br>击杀台词：' + t.ko : '') + '<br>切换后下一关生效，题目内容与闯关进度不受影响。</div>';
+  }
+
   function seg(k, label, items, multi) {
     var st = Store.settings(), cur = k === 'ops' ? (Store.calcCfg().ops || []) : st[k];
     return '<div class="g-seg"><span class="g-seg-l">' + label + '</span><div class="g-seg-b">' + items.map(function (it) {
@@ -261,7 +297,7 @@
     var info = {};
     try { info = JSON.parse(GateBridge.appInfo()) || {}; } catch (e) {}
     document.getElementById('gAbout').innerHTML =
-      '版本 <b>v' + (info.version || '5.0.0') + '</b>　Android API <b>' + (info.api || '-') + '</b>　分辨率 <b>' + (info.wpx || '-') + '×' + (info.hpx || '-') + '</b><br>' +
+      '版本 <b>v' + (info.version || '6.1.0') + '</b>　Android API <b>' + (info.api || '-') + '</b>　分辨率 <b>' + (info.wpx || '-') + '×' + (info.hpx || '-') + '</b><br>' +
       '语音能力：' + jn(info) +
       '<div class="g-perm">已申请权限：<b>RECORD_AUDIO（仅听说题使用时申请，可拒绝）</b>、VIBRATE。未申请任何网络权限，可在系统「应用信息 → 权限」中核对。</div>';
   }
@@ -272,5 +308,5 @@
   function yes(v) { return v ? '可用' : '不可用'; }
   function esc(s) { return String(s == null ? '' : s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
 
-  global.Settings = { show: show, render: render, isLocked: function () { return !unlocked; }, unlock: function () { unlocked = true; } };
+  global.Settings = { show: show, render: render, isLocked: function () { return !unlocked; }, unlock: function () { unlocked = true; }, relock: relock };
 })(window);

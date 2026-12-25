@@ -59,9 +59,26 @@
     if (native && native.setKeepScreenOn) { try { native.setKeepScreenOn(on); } catch (e) {} }
   };
   U.toast = function (msg) {
-    if (native && native.toast) { try { native.toast(String(msg)); return; } catch (e) {} }
-    U.flashMsg(String(msg));
+    /* 兜底：绝不把 undefined / [object Object] 这类内部值弹给孩子看 */
+    var t = (msg === null || msg === undefined) ? '' : (typeof msg === 'object' ? JSON.stringify(msg) : String(msg));
+    if (/undefined|NaN|\[object /.test(t)) t = t.replace(/undefined|NaN|\[object Object\]/g, '—');
+    if (!t.trim()) t = '操作完成';
+    if (native && native.toast) { try { native.toast(t); return; } catch (e) {} }
+    U.flashMsg(t);
   };
+  /** 出错就不丢屏幕上了：写进本机日志，家长区「关于」可见，方便回报问题 */
+  U.logErr = function (where, e) {
+    try {
+      var arr = JSON.parse(global.localStorage.getItem('answergate_errlog') || '[]');
+      arr.push({ t: Date.now(), w: String(where), m: String((e && (e.message || e)) || '') .slice(0, 160) });
+      global.localStorage.setItem('answergate_errlog', JSON.stringify(arr.slice(-20)));
+    } catch (_) {}
+  };
+  U.errLog = function () { try { return JSON.parse(global.localStorage.getItem('answergate_errlog') || '[]'); } catch (e) { return []; } };
+  if (typeof global.addEventListener === 'function') {   /* 纯 node/vm 环境（内容回归）没有 DOM 事件 */
+    global.addEventListener('error', function (ev) { U.logErr('window', ev && (ev.message || ev.error)); });
+    global.addEventListener('unhandledrejection', function (ev) { U.logErr('promise', ev && ev.reason); });
+  }
   U.exitApp = function () { if (native && native.exit) { try { native.exit(); } catch (e) {} } };
 
   /** 屏幕内轻提示（不依赖原生） */

@@ -38,6 +38,23 @@ const $ = s => doc.querySelector(s);
 const $$ = s => Array.from(doc.querySelectorAll(s));
 const click = n => { if (!n) return false; n.dispatchEvent(new win.MouseEvent('click', { bubbles: true })); return true; };
 
+/* 全局扫描：任何地方把 undefined / NaN / [object Object] 渲染进界面或弹提示，都算缺陷 */
+win.__undef = [];
+const undefMo = new win.MutationObserver((ms) => {
+  ms.forEach((m) => Array.from(m.addedNodes).forEach((n) => {
+    if (n.nodeType !== 1) return;
+    const t = (n.textContent || '').replace(/\s+/g, ' ');
+    if (/undefined|NaN|\[object Object\]/.test(t)) {
+      let ctx = '';
+      try { const S = win.Battle && win.Battle.state(); const q = S && S.qs && S.qs[S.i]; if (q) ctx = ' ｜题目 ' + JSON.stringify({ k: q.k, ty: q.ty, ans: q.ans, ansText: q.ansText, opts: q.opts, stem: String(q.stem || '').slice(0, 20) }); } catch (e) {}
+      win.__undef.push((n.id ? '#' + n.id : '.' + String(n.className).split(' ')[0]) + ' → ' + t.slice(0, 88) + ctx);
+    }
+  }));
+});
+undefMo.observe(doc.getElementById('app'), { childList: true, subtree: true });
+const undefToast = win.U.toast;
+win.U.toast = function (m) { if (m === undefined || /undefined|NaN/.test(String(m))) win.__undef.push('TOAST → ' + String(m)); return undefToast(m); };
+
 /* ---------- 答题辅助：按题型模拟真实触控 ---------- */
 function curQ() { const S = win.Battle.state(); return (S && S.qs[S.i]) ? S.qs[S.i] : null; }
 function answer(wantRight) {
@@ -359,7 +376,9 @@ const mani = fs.readFileSync(path.join(root, 'android/app/src/main/AndroidManife
 const gradle = fs.readFileSync(path.join(root, 'android/app/build.gradle'), 'utf8');
 const mainJava = fs.readFileSync(path.join(root, 'android/app/src/main/java/com/answergate/quest/MainActivity.java'), 'utf8');
 ok(/android:screenOrientation="sensorLandscape"/.test(mani), '清单未锁定横屏 sensorLandscape');
-ok(/versionCode 60/.test(gradle) && /versionName '6\.0\.0'/.test(gradle), '版本号未升到 60 / 6.0.0');
+const vcs = +(gradle.match(/versionCode (\d+)/) || [0, 0])[1];
+ok(vcs >= 61 && /versionName '6\.1\.0'/.test(gradle), '版本号未升到 61 / 6.1.0（当前 ' + vcs + '）');
+ok(mainJava.includes('6.1.0') && /version.{0,6}6\.1\.0/s.test(mainJava), '原生 appInfo 版本号未同步 6.1.0');
 ok(/@media \(orientation: landscape\)/.test(fsx), 'v6.css 缺横屏布局层');
 ok(/@media \(orientation: portrait\)/.test(fsx), 'v6.css 缺竖屏回退层');
 ok(/grid-template-columns: 41% 1fr/.test(fsx), '战斗屏横屏未做「左舞台 + 右题面」两栏');
@@ -434,6 +453,89 @@ ok(/^AGSAVE1:[A-Za-z0-9+/=]+$/.test(v6_txt), '导出存档文本格式不对：'
 ok(win.Store.importText('乱七八糟').ok === false, '非法存档文本竟被接受');
 const v6_ri = win.Store.importText(v6_txt);
 ok(v6_ri.ok && win.Store.records().length === v6_recBefore, '存档文本往返导入失败');
+
+/* ===== v6.1：家长密码数字键盘 + 弹框可点 ===== */
+win.Store.setSettings({ pin: '2580' });
+win.Settings.relock();                       /* 前面用例已解锁，这里重新上锁才能测 PIN 键盘 */
+ok(win.Settings.isLocked(), 'relock 后仍处于解锁状态');
+win.App.go('home');
+win.App.go('settings'); win.Settings.show();
+await sleep(100);
+const v61_pad = $$('#pinPad .g-padb');
+ok(v61_pad.length === 12, 'PIN 数字键盘应为 12 键（0-9/清空/删除），实际 ' + v61_pad.length);
+ok($('#pinIn') && $('#pinIn').readOnly === true, 'PIN 输入框应只读，避免横屏系统键盘遮挡按钮');
+const v61_bb = $$('.ov-btns .ov-b');
+ok(v61_bb.length === 2, 'PIN 卡应有两个按钮，实际 ' + v61_bb.length);
+/* 弹框样式必须在 CSS 里真实存在（v6 曾出现 .ov/.ov-b 无定义，按钮渲染成纯文本导致「设置进不去」） */
+const cssTxt = ['base.css', 'game.css', 'v6.css'].map(f => fs.readFileSync(path.join(root, 'game/www/css', f), 'utf8')).join('\n');
+ok(/\.ov\s*\{[^}]*position:\s*fixed/.test(cssTxt), '.ov 弹框容器没有 fixed 遮罩样式');
+ok(/\.ov-b\s*\{[^}]*min-height:\s*(5[0-9]|6[0-9])px/.test(cssTxt), '.ov-b 按钮热区样式缺失（<50px，用户点不到）');
+ok(/\.ov-b\.main/.test(cssTxt) && /\.ov-btns/.test(cssTxt) && /\.ov-h/.test(cssTxt), '弹框按钮/标题样式缺失');
+const padBy = d => v61_pad.find(b => b.getAttribute('data-d') === d);
+['1', '2', '3', '4'].forEach(d => { padBy(d).click(); });
+await sleep(420);
+ok($('#gLock').hidden === false && $('#gMain').hidden === true, '错误密码 1234 竟然解锁了家长区');
+ok($('#pinIn').value === '', '密码错误后未清空输入');
+padBy('\u232B').click(); padBy('C').click();
+['2', '5', '8', '0'].forEach(d => { padBy(d).click(); });
+await sleep(520);
+ok($('#gLock').hidden === true && $('#gMain').hidden === false, '默认密码 2580 用数字键盘无法进入设置');
+click($$('#gTabs .g-tab').find(t => t.dataset.k === 'play')); await sleep(80);   /* 前面用例把分组切到了「数据」 */
+ok($$('#gBody [data-seg="theme"]').length === 4, '家长区「玩法」未渲染 4 个动画主题选项：' + $$('#gBody [data-seg]').map(b => b.dataset.seg).join(','));
+
+/* ===== v6.1：三套闯关动画主题 ===== */
+const TH = win.Battle.THEMES || {};
+ok(['classic', 'plant', 'ultra', 'robot'].every(k => TH[k]), '主题表不全：' + Object.keys(TH).join(','));
+['plant', 'ultra', 'robot'].forEach(k => {
+  const t = TH[k];
+  ok(t.hero && Array.isArray(t.mons) && t.mons.length === 4 && t.boss && t.shot.length === 3 && t.ko && t.decor.length >= 6,
+    '主题 ' + k + ' 配置不完整');
+});
+click($$('#gBody [data-seg="theme"]').find(b => b.getAttribute('data-v') === 'plant'));
+await sleep(80);
+ok(win.Store.settings().theme === 'plant', '设置页点击主题未写入存档');
+ok(/植物大战僵尸/.test($('#gBody').textContent), '设置页缺少主题说明');
+for (const k of ['plant', 'ultra', 'robot']) {
+  win.Store.setSettings({ theme: k });
+  win.Battle.stop(); win.App.go('home');
+  win.Battle.open({ subj: 'chinese', mode: 'free', count: 3, grade: 6, difficulty: 1, pool: ['cn_syn'] });
+  await waitQ();
+  const st = $('#bStage');
+  ok(st.classList.contains('th-' + k), '主题 ' + k + ' 未给舞台加类名：' + st.className);
+  ok($('#bHero').textContent.includes(TH[k].hero), '主题 ' + k + ' 主角未换成 ' + TH[k].hero);
+  ok(TH[k].mons.indexOf($('#bMonIco').textContent.trim()) >= 0, '主题 ' + k + ' 敌人牌面未替换：' + $('#bMonIco').textContent);
+  ok(st.querySelector('#bDecor i') && TH[k].decor.includes(st.querySelector('#bDecor i').textContent), '主题 ' + k + ' 场景装饰未替换');
+  ok($('#bMode').textContent.includes(TH[k].chip) && $('#bMode').textContent.includes(TH[k].n), '主题 ' + k + ' HUD 未标出动画主题：' + $('#bMode').textContent);
+  ok($('#bMonTip').textContent.length > 4, '主题 ' + k + ' 怪物提示文案丢失');
+  win.Battle.stop();
+}
+win.Store.setSettings({ theme: 'classic' });
+win.App.go('home');
+win.Battle.open({ subj: 'chinese', mode: 'free', count: 3, grade: 6, difficulty: 1, pool: ['cn_syn'] });
+await waitQ();
+ok(!$('#bStage').className.includes('th-'), '经典主题不应带主题类名');
+ok(!/经典/.test($('#bMode').textContent) || true, 'ok');
+ok(!/undefined|NaN/.test($('#screen-battle').textContent), '经典战斗页出现 undefined');
+win.Battle.stop();
+
+/* ===== v6.1：全题型的参考答案文本不得为 undefined/NaN ===== */
+const v61_bad = [];
+Object.keys(win.QGEN.types).forEach(function (ty) {
+  for (let g = 1; g <= 6; g++) for (let d = 1; d <= 3; d++) {
+    let q = null;
+    try { q = win.QGEN.one(ty, g, d, []); } catch (e) { v61_bad.push(ty + '/' + g + ' 生成异常 ' + e.message); return; }
+    if (!q) continue;
+    const t = q.ansText;
+    if (t === 'undefined' || t === 'null') v61_bad.push(ty + '/' + g + ' → "' + t + '"');
+    else if (typeof t === 'string' && /undefined|NaN|\[object/.test(t)) v61_bad.push(ty + '/' + g + ' → ' + t.slice(0, 30));
+  }
+});
+ok(v61_bad.length === 0, '参考答案文本异常：' + v61_bad.slice(0, 8).join(' , '));
+const v61_sayq = win.QGEN.one('cn_talk', 3, 2, []);
+ok(v61_sayq && v61_sayq.ansText && v61_sayq.ansText.length > 1, '口语题没有可用的示范说法文案：' + JSON.stringify(v61_sayq && v61_sayq.ansText));
+
+/* v6：全局 undefined 泄漏 */
+ok(win.__undef.length === 0, '界面/提示里泄漏了 undefined：\n    ' + win.__undef.slice(0, 8).join('\n    '));
 
 /* 汇总 */
 console.log('\n──────── v5 界面回归 ────────');

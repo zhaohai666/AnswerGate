@@ -21,6 +21,7 @@
       rate: 'slow',               // 朗读语速 slow | normal
       showAnswer: true,           // 答案提示（关闭只影响展示，错题照常收集）
       pin: '2580',                // 家长密码
+      theme: 'classic',           // 闯关动画主题：classic / plant（植物大战僵尸）/ ultra（奥特曼大战怪兽）/ robot（大战变形金刚）
       minPerLevel: 15,            // 每关奖励娱乐时长
       minPerBoss: 25,
       timeLimitPerDay: 0,         // 每日上限（0 = 不限）
@@ -122,7 +123,12 @@
     if (!data.cur || !data.profiles[data.cur]) data.cur = Object.keys(data.profiles)[0];
     if (!data.data[data.cur]) data.data[data.cur] = newProfile();
     /* 每个档案的数据都按骨架补全（老档升级后缺字段也不会崩） */
-    Object.keys(data.data).forEach(function (pid) { data.data[pid] = merge(PROFILE_DEFAULT, data.data[pid]); });
+    Object.keys(data.data).forEach(function (pid) {
+      data.data[pid] = merge(PROFILE_DEFAULT, data.data[pid]);
+      /* 清洗历史脏数据：v6 之前口语题的参考答案被写成字符串 "undefined" */
+      var ms = data.data[pid].mistakes || {};
+      Object.keys(ms).forEach(function (id) { if (ms[id] && (ms[id].ansText === 'undefined' || ms[id].ansText === 'null')) ms[id].ansText = ''; });
+    });
     /* 由备份接档的情况：立刻回写 localStorage，避免同一份备份被反复读取 */
     if (lastRestore === 'backup') { try { global.localStorage.setItem(KEY, JSON.stringify(data)); } catch (e) {} }
     return data;

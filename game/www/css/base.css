@@ -140,3 +140,32 @@ body.theme-science { --c1:#FF9F2E; --c2:#4A2603; --c3:#FFD9A0; --glow:#FFB65E; -
 /* ---------- 工具类 ---------- */
 .row { display: flex; align-items: center; gap: 10px; }
 .hide { display: none !important; }
+
+/* ---------- 弹框（关卡确认 / 专项与自由练习 / 添加孩子 / 确认删除 / 家长密码） ---------- */
+.ov {
+  position: fixed; inset: 0; z-index: 60; display: flex; align-items: center; justify-content: center;
+  padding: 16px max(16px, env(safe-area-inset-right)) 16px max(16px, env(safe-area-inset-left));
+  background: rgba(8, 4, 24, .74); animation: ovFade .2s ease both;
+}
+@keyframes ovFade { from { opacity: 0 } }
+.ov-h { font-size: 21px; font-weight: 900; margin-bottom: 10px; }
+.ov-row { display: flex; gap: 12px; justify-content: space-between; text-align: left; font-size: 13.5px; line-height: 1.5; padding: 6px 2px; border-bottom: 1px dashed rgba(90, 50, 0, .16); }
+.ov-row span { flex: none; opacity: .68; }
+.ov-row b { text-align: right; font-weight: 800; }
+.ov-btns { display: flex; gap: 12px; margin-top: 16px; }
+.ov-b {
+  flex: 1; min-height: 54px; border: 0; border-radius: 18px; padding: 0 12px; cursor: pointer;
+  font-size: 17px; font-weight: 900; font-family: inherit;
+  background: rgba(255, 255, 255, .8); color: #5A3200; box-shadow: 0 4px 0 rgba(90, 50, 0, .3);
+}
+.ov-b.main { background: linear-gradient(180deg, #7C5CFF, #4A2CC0); color: #fff; box-shadow: 0 5px 0 #2B1670; }
+.ov-b.danger { background: linear-gradient(180deg, #FF7A6B, #C63C2E); color: #fff; box-shadow: 0 5px 0 #7E2118; }
+.ov-b:active { transform: translateY(3px); box-shadow: 0 1px 0 rgba(90, 50, 0, .3); }
+.ov-txt { font-size: 14px; line-height: 1.6; opacity: .88; margin: 2px 0 4px; }
+
+/* 家长密码数字键盘 */
+.g-pad { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin: 2px 0 14px; }
+.g-padb { min-height: 46px; border: 0; border-radius: 14px; font-size: 20px; font-weight: 900; font-family: inherit;
+  background: rgba(255, 255, 255, .16); color: #fff; box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .18); cursor: pointer; }
+.g-padb:active { transform: scale(.94); background: rgba(255, 255, 255, .3); }
+.g-pin-i[readonly] { cursor: default; }

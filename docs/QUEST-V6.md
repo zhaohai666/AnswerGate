@@ -78,8 +78,8 @@
 
 ## 4. 版本与打包
 
-- `versionCode 60` / `versionName '6.0.0'`，`minSdk 24`，`targetSdk 34`；权限仍只有 `RECORD_AUDIO` + `VIBRATE`（**无 INTERNET**，断网可玩是硬约束）；
-- 出包：`./scripts/build-apk.sh` → `dist/apk/AnswerGate-Quest-v6.0.0-release.apk`（**1,401,192 B ≈ 1.34 MB**）与 `-debug.apk`（1.5 MB）；
+- **v6.1.0：`versionCode 61` / `versionName '6.1.0'`**；`minSdk 24`，`targetSdk 34`；权限仍只有 `RECORD_AUDIO` + `VIBRATE`（**无 INTERNET**，断网可玩是硬约束）；
+- 出包：`./scripts/build-apk.sh` → `dist/apk/AnswerGate-Quest-v6.1.0-release.apk`（**1,414,156 B ≈ 1.35 MB**）与 `-debug.apk`（1.5 MB）；v6.0.0 release 为 1,401,192 B；
 - release/debug 签名不同，互相换装要 `adb uninstall`；v5→v6 同为 release 签名可直接 `adb install -r` 保数据；
 - 部署到之前那台模拟器（窗口模式）：`node tools/device5.js --out docs/screenshots6`（脚本现在会在应用没在前台时自动拉起）。
 
@@ -88,8 +88,8 @@
 | 层级 | 命令 | 结果 |
 | --- | --- | --- |
 | 内容层 | `node tools/qa_content.js` | **10693 项全通过** |
-| 界面/玩法回归 | `node tools/qa_ui5.js` | **184 项全通过**（v5 是 149，本轮 +35 条 v6 断言：横屏 CSS 关键类与关键帧、原生备份桥、舞台结构与装饰、弹道-拖尾-受击-爆星-掉血、连击特效、答错举盾不扣血、结算星星、备份 API 与 `AGSAVE1` 往返导入、以及「v6.css 不得给未激活屏幕强制 display」防回归） |
-| 模拟器 23 步 | `node tools/device5.js --out docs/screenshots6` | **23 / 23 全绿**，截图见 `docs/screenshots6/` |
+| 界面/玩法回归 | `node tools/qa_ui5.js` | **226 项全通过**（v6.1 再 +42 条：弹框 CSS 必须真实存在、PIN 12 键与只读输入框、错码拦截与清空、主题表完整性、三套主题的舞台类名/主角/敌人/装饰/HUD、全题型参考答案文本扫描、版本号一致性；沿用原 184 项口径，即 v5 是 149，v6 +35 条，本轮 +35 条 v6 断言：横屏 CSS 关键类与关键帧、原生备份桥、舞台结构与装饰、弹道-拖尾-受击-爆星-掉血、连击特效、答错举盾不扣血、结算星星、备份 API 与 `AGSAVE1` 往返导入、以及「v6.css 不得给未激活屏幕强制 display」防回归） |
+| 模拟器 25 步 | `node tools/device5.js --out docs/screenshots6` | **25 / 25 全绿**（v6.1 新增第 24 步真点数字键盘、第 25 步三套主题演出），截图见 `docs/screenshots6/`；单次全量实测：横屏 802×393｜家长卡高 310/393｜最小热区 ≥40px｜三套主题弹道 🟢/✨/🚀｜重启后主题保持 |
 
 关键实测数字（最后一次全量）：横屏 802×393｜舞台 319 px + 题面 451 px｜云朵 3 装饰 6｜攻击：冲刺 1、弹道 1、拖尾 4、爆星 9、冲击圈 1、白闪 1、飘字 -1、血 8→7｜冷启动 4406 ms｜生成 12 道口算 40.2 ms｜语文抽 1 题 p50 1.2 ms｜备份 external 4 KB + internal 4 KB｜导出文本 5924 字符。
 
@@ -102,6 +102,8 @@
 3. **平板/折叠屏**：当前锁 `sensorLandscape`，不会随重力转竖屏；若希望平板也能竖屏玩，把清单改成 `fullSensor`（竖屏回退样式层已经写好，改一个属性即可）。
 4. **美术上限**：场景装饰与主角仍是 emoji + 一张内置狐狸插画；换成成套真实插画会让包体 +3~8 MB，需要时再做。
 5. 竖屏回退层只在调试/桌面浏览器可见，真机进不去竖屏，属预期。
+6. **三套动画主题是原创 emoji/CSS 演出，不含任何版权素材**：主角、僵尸/怪兽/机甲、弹道与配色全由程序绘制，与原作美术和角色无关联，名称只作玩法描述；若要成套授权插画需另行提供素材。
+7. **主题是全局设置**（一个 App 一套演出），不按孩子档案分别记忆；要多孩子各选各的，把 `theme` 从 settings 挪进档案数据层即可（存档骨架已支持）。
 
 ## 7. 复现命令
 
@@ -112,4 +114,57 @@ npm run qa:quick                     # 内容层 + 界面回归（10693 + 184）
 adb install -r dist/apk/AnswerGate-Quest-v6.0.0-release.apk
 node tools/device5.js --out docs/screenshots6     # 23 步模拟器验收 + 截图
 node tools/cdp-eval.js "Store.backupStatus()"     # 直读页面变量看备份状态
+```
+
+---
+
+## 8. v6.1 修订（2026-12-25 下午）：家长门、三套动画主题、undefined 弹框
+
+### 8.1 「设置无法进去、默认密码打不开」——两个叠加的真缺陷
+
+| 现象 | 实测证据 | 修法 |
+| --- | --- | --- |
+| PIN 卡「进入设置 / 直接玩」渲染成纯文本，看不出是按钮 | `.ov-b` 全项目只有 v6.css 一条 `flex:1;min-height:52px`，`.ov/.ov-h/.ov-row/.ov-btns` 无定义；遮罩样式写在 `#overlay` 而 JS 建的是 `div.ov`；实测 `#pinOk` 热区仅 65×52 CSS px | `base.css` 补齐 `.ov/.ov-h/.ov-row/.ov-btns/.ov-b/.ov-b.main/.ov-b.danger/.ov-txt`（`.ov` 为 `position:fixed;inset:0` 遮罩 + 居中）；`profiles.js` 中被当正文复用的 `.ov-b` 改名 `.ov-txt`，消除类名撞车 |
+| 横屏放不下，按钮被顶出屏幕 | 802×393 视口里 PIN 卡 `top 76 → bottom 585`（高 509px，视口只有 393px），「进入设置」在屏幕外 | v6.css 新增横屏媒体查询：卡片改左右两栏（左说明+输入、右 12 键键盘），`.g-lock` 允许滚动兜底；实测卡片高 **310/393px**、最小热区 **≥40px** |
+| 横屏弹系统软键盘遮挡输入 | 清单本就带 `windowSoftInputMode="adjustResize"`，但横屏键盘仍占约半屏，输完密码看不到按钮 | 输入框改 `readonly`，改用应用内 **12 键数字键盘（0-9 / C 清空 / ⌫ 删除）**，满 4 位自动校验，不依赖系统键盘 |
+
+密码校验逻辑本身没坏（`Store.settings().pin === '2580'`，程序化提交返回 UNLOCKED）。此前第 10 步用 `#pinIn.value = '2580'` 直接赋值，绕开了真实交互，所以一直绿——**这就是漏测原因**；v6.1 第 24 步改为真点键盘按键，并断言「错码不解锁 + 错码后清空输入 + 卡片不超出视口」。
+
+### 8.2 三套闯关动画主题
+
+- 入口：**家长设置 → 🎮 玩法 → 🎬 闯关动画（动画主题）**，四选一：`🚪 经典小狐` / `🌻 植物大战僵尸` / `🦸 奥特曼大战怪兽` / `🤖 大战变形金刚`；写入 `settings.theme`，说明卡实时显示当前主题的主角、敌人牌面、弹道与击杀台词。
+- 每套主题换的是演出与美术层（`battle.js` 的 `THEMES` 表 + `TH()` / `monIco()`）：
+
+| 主题 | 主角 | 敌人（BOSS） | 弹道 | 场景配色 / 装饰 | 击杀台词 |
+| --- | --- | --- | --- | --- | --- |
+| 🚪 经典小狐 | 🦊 狐狸插画 | 👻 学科小妖 | ⭐ 🔥 ⚡ | 草地 / 雪原 / 星夜 / 火山（原逻辑） | 被打跑啦！ |
+| 🌻 植物大战僵尸 | 🌻 | 🧟 🧟‍♂️ 🧟‍♀️（🧟‍♂️） | 🟢 🌻 ☀️ | 嫩绿天空 + 草坪，装饰 🌿🍄🌷🪴🌼 | 被豌豆打倒，化成肥料啦！ |
+| 🦸 奥特曼大战怪兽 | 🦸 | 👾 🛸 🦖 🐙（🐉） | ✨ 💥 🌟 | 夜空城市蓝紫渐变 + 光晕，装饰 🏙️🌃🛰️ | 被光之光线打回宇宙啦！ |
+| 🤖 大战变形金刚 | 🤖 | 👾 🛸 ⚙️ 🦾（🛸） | 🚀 💥 ⚙️ | 钢灰金属渐变 + 条纹钢板地，装饰 ⚙️🔩🔧💾 | 被打得零件乱飞！ |
+
+- **不换题目与判定**：题型、答对才攻击、答错不扣血不结束、目标题量、金币与时长奖励全部不变；战斗 HUD 标出当前主题（如「拼音小径 · 🌻植物大战僵尸」），选关确认页新增「动画」一行，出场怪物图标同步换成主题牌面。
+- 实测（第 25 步，模拟器真点）：三套主题分别让 `#bStage` 带上 `th-plant / th-ultra / th-robot`，主角 🌻/🦸/🤖，敌人 🧟/👾/👾，弹道 🟢/✨/🚀，命中爆星 9 + 冲击圈 1；`am force-stop` 重启后仍是所选主题（`robot`），随后复位为经典。
+- 新增对外接口：`Battle.THEMES` / `Battle.theme()` / `Battle.monIco(m, i)`、`Settings.relock()`。
+
+### 8.3 弹框显示 `undefined`
+
+- 根因：`qgen.js` 的答案兜底 `String(o.ans)` 对口语/朗读题（`k='say'/'read'`，只有 `say`/`kws`/`al`，没有 `ans`）产出**字符串 `"undefined"`**，答错面板渲染成「正确答案：undefined」；同一值走 `U.toast → native.toast` 就成了系统 Toast 直接弹「undefined」。
+- 四层修法：① `qgen.js` 按题型分支生成答案文案（口语/朗读取 `say || al`、排序取序列、`'undefined'/'null'` 归零）；② `battle.js` 的 `ansText()` 加净化与回退链 `opts[ans] → 对/错 → say/al → kws`，**没有答案文案就整行不渲染**，口语题前缀改「可以说：」；③ `store.js` 装载时把存量错题里的 `'undefined'/'null'` 清洗为空；④ `util.js` 的 `U.toast` 兜底替换 `undefined/NaN/[object Object]`，并新增 `window.onerror` / `unhandledrejection` 环形错误日志（本机 localStorage，最近 20 条）。
+- 防回归：`qa_ui5.js` 用 `MutationObserver` 全局扫描渲染文本与 Toast，命中即附当前题目上下文；另加全题型 × 1–6 年级 × 三档的参考答案文本扫描。
+
+### 8.4 历史记录与重启（v6.1 复核）
+
+- 覆盖安装（同 release 签名 `adb install -r`）与 `am force-stop` 重启：档案、关卡进度、金币、娱乐时长、错题本、主题选择**全部保留**（本轮实测：金币 190、记录 3、档案 3、时长 30′、主题 `robot`）。
+- `pm clear`（清除数据）或卸载会删除应用私有目录（实测目录整体消失），需靠家长区「♻️ 从备份恢复」或「📤 导出存档文本」接档；本轮导出文本实测 12400 字符，备份 external 9 KB + internal 9 KB。
+
+### 8.5 复现与部署
+
+```bash
+cd /Users/haizai/project/AnswerGate
+node tools/qa_content.js && node tools/qa_ui5.js        # 10693 + 226
+./scripts/build-apk.sh                                   # → AnswerGate-Quest-v6.1.0-release.apk
+adb install -r dist/apk/AnswerGate-Quest-v6.1.0-release.apk   # 同签名保数据
+adb shell am start -n com.answergate.quest/.MainActivity
+node tools/device5.js --out docs/screenshots6            # 25 步
+node tools/device5.js --out docs/screenshots6 --only 24,25   # 只验家长门 + 主题
 ```

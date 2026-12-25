@@ -103,7 +103,7 @@
 
   function confirm(title, body, onOk) {
     var ov = U.el('div', 'ov');
-    ov.innerHTML = '<div class="ov-card"><div class="ov-h">' + esc(title) + '</div><div class="ov-b">' + esc(body) + '</div>' +
+    ov.innerHTML = '<div class="ov-card"><div class="ov-h">' + esc(title) + '</div><div class="ov-txt">' + esc(body) + '</div>' +
       '<div class="ov-btns"><button class="ov-b danger" id="cfYes">确定删除</button><button class="ov-b" id="cfNo">取消</button></div></div>';
     document.getElementById('app').appendChild(ov);
     U.on(ov.querySelector('#cfYes'), 'click', function () { ov.remove(); onOk(); });
