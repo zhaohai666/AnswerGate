@@ -1,4 +1,5 @@
-/* device5.js —— v5 模拟器验收驱动（WebView CDP 真实点击 + 截图）
+/* device5.js —— v5 模拟器 / 真机验收驱动（WebView CDP 真实点击 + 截图）
+   真机：node tools/device5.js --serial <序列号> --out docs/screenshots5-device [--mic]
    用法：node tools/device5.js              跑全部 16 步
         node tools/device5.js --only 1,4   只跑指定编号
    前提：安装 debug 包且应用在前台（release 包不开 CDP）；截图输出 docs/screenshots5/
@@ -8,10 +9,24 @@ import fs from 'fs';
 
 const ADB = `${process.env.HOME}/Library/Android/sdk/platform-tools/adb`;
 const PKG = 'com.answergate.quest';
-const PORT = 9230;
-const OUT = 'docs/screenshots5';
+const ARGS = process.argv.slice(2);
+const arg = (k) => { const i = ARGS.indexOf(k); return i >= 0 ? ARGS[i + 1] : ''; };
+// 设备选择：--serial 指定；未指定时自动挑「非模拟器」的真机，没有真机则用唯一设备
+const online = () => execFileSync(ADB, ['devices'], { encoding: 'utf8' })
+  .split('\n').slice(1).map((l) => l.split('\t')).filter((a) => a[1] === 'device').map((a) => a[0]);
+let SERIAL = arg('--serial');
+if (!SERIAL) {
+  const d = online();
+  const real = d.filter((s) => !/^emulator-/.test(s));
+  if (real.length === 1) SERIAL = real[0];
+  else if (d.length === 1) SERIAL = d[0];
+  else if (!d.length) { console.error('没有在线设备：adb devices 为空'); process.exit(2); }
+  else { console.error('多台设备，请用 --serial 指定：' + d.join(', ')); process.exit(2); }
+}
+const PORT = Number(arg('--port') || 9230);
+const OUT = arg('--out') || (SERIAL && !/^emulator-/.test(SERIAL) ? 'docs/screenshots5-device' : 'docs/screenshots5');
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-const sh = (a) => execFileSync(ADB, a, { encoding: 'utf8' }).trim();
+const sh = (a) => execFileSync(ADB, ['-s', SERIAL].concat(a), { encoding: 'utf8' }).trim();
 
 let ws, mid = 0; const pend = new Map();
 function send(method, params = {}, timeout = 25000) {
@@ -120,7 +135,7 @@ async function ensureBattle(subj) {
   if (await screen() !== 'screen-battle') throw new Error('未进入战斗页');
 }
 
-fs.mkdirSync(OUT, { recursive: true });
+if (!fs.existsSync(OUT)) fs.mkdirSync(OUT, { recursive: true });
 await connect();
 
 await S('1 首页：四大学科门与离线声明', async () => {

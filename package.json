@@ -16,7 +16,9 @@
     "emu": "bash scripts/run-emulator.sh --shot",
     "android:setup": "bash scripts/install-android-mac.sh",
     "qa:device": "node tools/device5.js",
-    "qa:all": "node tools/qa_content.js && node tools/qa_ui5.js && node tools/device5.js"
+    "qa:all": "node tools/qa_content.js && node tools/qa_ui5.js && node tools/device5.js",
+    "deploy:device": "./scripts/deploy-device.sh",
+    "deploy:device:wait": "./scripts/deploy-device.sh --wait 900"
   },
   "dependencies": {
     "@tauri-apps/api": "^2.0.0"
