@@ -9,12 +9,13 @@
 
   var native = (function () { try { return global.GateBridge || null; } catch (e) { return null; } })();
 
-  /* 系统能力缓存：status 由原生 voiceStatus() 填充 */
-  var cap = { tts: false, ttsZh: false, ttsEn: false, recognizer: false, hasMic: true, perm: 'undecided', api: 0, checked: false };
+  /* 系统能力缓存：status 由原生 voiceStatus() 填充；TTS 异步初始化，支持反复重探 */
+  var cap = { tts: false, ttsZh: false, ttsEn: false, recognizer: false, hasMic: true, perm: 'undecided', api: 0, checked: false, ttsReady: false };
 
   /* 事件队列：原生回调 → 前端等待方 */
   var waiters = { speak: null, listen: [], micPerm: [] };
   var lastHeard = { text: '', conf: -1, at: 0 };
+  var lastFailedSpeak = null;
 
   var FAIL_REASON = {
     no_perm: '还没开启麦克风权限',
@@ -36,18 +37,26 @@
     FAIL_REASON: FAIL_REASON,
     heard: lastHeard,
 
-    /** 启动时查询一次（原生不可用则保持全 false，听说题自动降级） */
+    /** 查询原生语音能力；TTS 初始化是异步的，可在 ready 回调或点击朗读时重复调用 */
     probe: function () {
       if (!native || !native.voiceStatus) { cap.checked = true; return cap; }
       try {
         var raw = native.voiceStatus();
         var o = JSON.parse(raw);
         cap.tts = !!o.tts; cap.ttsZh = !!o.ttsZh; cap.ttsEn = !!o.ttsEn;
+        cap.ttsReady = !!o.tts; cap.ttsErr = o.ttsErr || '';
         cap.recognizer = !!o.recognizer; cap.hasMic = !!o.hasMic;
         cap.perm = o.perm || 'undecided'; cap.api = o.api || 0;
       } catch (e) { /* 保持默认 */ }
       cap.checked = true;
       return cap;
+    },
+
+    /** 朗读失败时的可理解提示（点击没声音不再是静默失败） */
+    failHint: function (lang) {
+      var which = lang === 'en' ? '英文' : '中文';
+      if (!cap.tts) return '这台设备还没准备好朗读引擎，请稍后再点一次～';
+      return '这台设备缺少' + which + '离线朗读包，可在系统语音设置里下载～';
     },
 
     /** 该学科是否具备朗读条件 */
@@ -71,19 +80,39 @@
     },
 
     /* ---------------- 朗读 ---------------- */
-    /** cfg: {text, lang:'zh'|'en', rate, id} → Promise({ok, reason}) */
-    speak: function (cfg) {
+    /** cfg: {text, lang:'zh'|'en', rate, id} → Promise({ok, reason})
+        注意：TTS 初始化异步，不能只用 canRead() 硬拦；直接交原生判定并在失败后重探补播 */
+    speak: function (cfg, _retry) {
       var lang = cfg.lang || 'zh';
       var rate = cfg.rate || (Voice.rate());
-      if (!native || !native.speak || !Voice.canRead(lang)) {
-        // 无 TTS：给一声提示音表示「这里本该有声音」，不因此判错
+      if (!native || !native.speak) {
         if (global.Sound) { try { global.Sound.sfx('tap'); } catch (e) {} }
+        if (!_retry && global.U && global.U.toast) global.U.toast(Voice.failHint(lang));
         return Promise.resolve({ ok: false, reason: 'no_voice' });
       }
       return new Promise(function (resolve) {
         if (waiters.speak) { try { waiters.speak({ ok: true, reason: 'replaced' }); } catch (e) {} }
         var done = false;
-        var fin = function (r) { if (done) return; done = true; waiters.speak = null; clearTimeout(timer); resolve(r); };
+        var fin = function (r) {
+          if (done) return;
+          done = true; waiters.speak = null; clearTimeout(timer);
+          if (r.ok) {
+            /* 原生真的播出来了：同步纠正启动期过早 probe 造成的能力缓存 false */
+            cap.tts = true; cap.checked = true;
+            if (lang === 'en') cap.ttsEn = true; else cap.ttsZh = true;
+            lastFailedSpeak = null;
+          } else if (!_retry) {
+            if (global.Sound) { try { global.Sound.sfx('tap'); } catch (e) {} }
+            if (global.U && global.U.toast && (r.reason === 'no_voice' || r.reason === 'no_engine')) {
+              global.U.toast(Voice.failHint(lang));
+            }
+            if (r.reason === 'no_engine' || r.reason === 'no_voice') {
+              lastFailedSpeak = cfg;
+              setTimeout(function () { Voice.probe(); }, 700);
+            }
+          }
+          resolve(r);
+        };
         var timer = setTimeout(function () { fin({ ok: true, reason: 'long' }); }, 12000);
         waiters.speak = function (state, payload) {
           if (state === 'done') fin({ ok: true, reason: 'done' });
@@ -254,7 +283,14 @@
       var list = waiters.micPerm.slice(); waiters.micPerm = [];
       list.forEach(function (w) { w(state); });
     },
-    ready: function () {}
+    /** 原生 TTS 异步初始化完成后回调：重探能力并自动补播开机瞬间点过却没出声的那句 */
+    ready: function () {
+      Voice.probe();
+      if (lastFailedSpeak && Voice.canRead(lastFailedSpeak.lang)) {
+        var c = lastFailedSpeak; lastFailedSpeak = null;
+        setTimeout(function () { Voice.speak(c, true); }, 120);
+      }
+    }
   };
 
   global.Voice = Voice;

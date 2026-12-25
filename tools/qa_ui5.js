@@ -378,8 +378,8 @@ const gradle = fs.readFileSync(path.join(root, 'android/app/build.gradle'), 'utf
 const mainJava = fs.readFileSync(path.join(root, 'android/app/src/main/java/com/answergate/quest/MainActivity.java'), 'utf8');
 ok(/android:screenOrientation="sensorLandscape"/.test(mani), '清单未锁定横屏 sensorLandscape');
 const vcs = +(gradle.match(/versionCode (\d+)/) || [0, 0])[1];
-ok(vcs >= 65 && /versionName '6\.2\.1'/.test(gradle), '版本号未升到 65 / 6.2.1（当前 ' + vcs + '）');
-ok(/\\"version\\":\\"6\.2\.1\\"/.test(mainJava), '原生 appInfo 版本号未同步 6.2.1');
+ok(vcs >= 71 && /versionName '6\.3\.0'/.test(gradle), '版本号未升到 71 / 6.3.0（当前 ' + vcs + '）');
+ok(/\\"version\\":\\"6\.3\.0\\"/.test(mainJava), '原生 appInfo 版本号未同步 6.3.0');
 ok(/@media \(orientation: landscape\)/.test(fsx), 'v6.css 缺横屏布局层');
 ok(/@media \(orientation: portrait\)/.test(fsx), 'v6.css 缺竖屏回退层');
 ok(/\.b-stage\s*\{[^}]*position:\s*absolute;\s*inset:\s*0/.test(fsx), '战斗舞台未改成铺满整屏的背景层');

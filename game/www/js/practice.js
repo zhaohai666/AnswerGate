@@ -67,7 +67,8 @@
     var bySkill = { L: [], S: [], R: [], W: [] };
     if (s === 'math') {
       var funs = FUNMATH.available(grade);
-      pool = (Store.settings().modules || { math: {} }).math.calc === false ? funs : ['calc'].concat(funs);
+      var mathMods = (Store.settings().modules || {}).math || {};
+      pool = mathMods.calc === false ? funs : ['calc'].concat(funs);
       pool.forEach(function (t) { bySkill.W.push({ v: t, n: t === 'calc' ? '四则计算（口算）' : FUNMATH.cnName(t) }); });
     } else {
       pool.forEach(function (t) { var d = QGEN.types[t]; if (d) bySkill[d.skill].push({ v: t, n: d.n }); });

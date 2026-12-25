@@ -150,7 +150,6 @@
     /** 当前设备 + 设置下，该学科该年级可用的题型（听说题会自动剔除） */
     tyPool: function (subj, mod, grade, opts) {
       opts = opts || {};
-      var st = Store.settings();
       var out = [];
       if (subj === 'custom') return customPool(grade).length ? ['custom'] : [];
       if (subj === 'math') {

@@ -69,14 +69,15 @@
       var unlocked = Store.isUnlocked(cur, i);
       var meta = CONTENT.levelMeta(cur, i);
       var mons = CONTENT.monsters(cur, i);
-      html += '<div class="m-node' + (i === Store.nextLevel(cur) && unlocked ? ' now' : '') + (unlocked ? '' : ' lock') + (i === 10 ? ' boss' : '') + '" data-lv="' + i + '">' +
+      var wave = [28, 8, -14, -26, -10, 14, 28, 12, -12, -24][i - 1] || 0;
+      html += '<div class="m-node' + (i === Store.nextLevel(cur) && unlocked ? ' now' : '') + (unlocked ? '' : ' lock') + (i === 10 ? ' boss' : '') + '" data-lv="' + i + '" style="--y:' + wave + 'px">' +
         '<div class="m-node-ico">' + (unlocked ? meta.ico : '🔒') + '</div>' +
         '<div class="m-node-b"><div class="m-node-n">' + i + '. ' + meta.n + (i === 10 ? ' · BOSS' : '') + '</div>' +
         '<div class="m-node-s">答够 ' + CONTENT.targetOf(i) + ' 题通关 · ' + mons.length + ' 只怪</div></div>' +
         '<div class="m-node-stars">' + (p.stars ? new Array(p.stars + 1).join('★') : (unlocked ? '未通关' : '锁定')) + '</div>' +
         '</div>';
     }
-    elTrack.innerHTML = html;
+    elTrack.innerHTML = '<div class="m-scene" aria-hidden="true">' + sceneSvg() + '</div>' + html;
     Array.prototype.forEach.call(elTrack.querySelectorAll('.m-node'), function (n) {
       U.on(n, 'click', function () {
         var lv = +n.dataset.lv;
@@ -118,9 +119,39 @@
     U.on(ov.querySelector('#lvNo'), 'click', function () { ov.remove(); });
   }
 
+  /** 场景化大地图：弯曲土路 + 池塘荷叶 + 大蘑菇 + 木屋 + 宝箱 + 路牌（纯内联 SVG） */
+  function sceneSvg() {
+    return '<svg viewBox="0 0 1900 280" preserveAspectRatio="none">' +
+      '<rect class="ms-sky" x="0" y="0" width="1900" height="280"/>' +
+      '<path class="ms-hill" d="M0 150 Q260 80 520 140 T1060 120 T1600 140 T1900 110 L1900 280 L0 280Z"/>' +
+      '<g class="ms-far">' +
+      '<path d="M120 150 Q160 60 200 150Z"/><path d="M760 140 Q800 55 840 140Z"/><path d="M1360 150 Q1400 62 1440 150Z"/>' +
+      '</g>' +
+      '<rect class="ms-grass" x="0" y="170" width="1900" height="52"/>' +
+      '<rect class="ms-soil" x="0" y="218" width="1900" height="62"/>' +
+      '<path class="ms-road-edge" d="M60 172 C 260 100, 420 218, 620 144 S 1000 210, 1200 128 S 1580 216, 1840 134" fill="none" stroke-width="50" stroke-linecap="round"/>' +
+      '<path class="ms-road" d="M60 172 C 260 100, 420 218, 620 144 S 1000 210, 1200 128 S 1580 216, 1840 134" fill="none" stroke-width="42" stroke-linecap="round"/>' +
+      '<g class="ms-pond"><ellipse cx="430" cy="228" rx="92" ry="24"/>' +
+      '<ellipse class="ms-lily" cx="398" cy="226" rx="16" ry="6"/><ellipse class="ms-lily" cx="464" cy="232" rx="13" ry="5"/></g>' +
+      '<g class="ms-shroom" transform="translate(190,154)"><path class="ms-stem" d="M-9 62 Q-10 26 0 14 L12 14 Q20 26 18 62Z"/>' +
+      '<path class="ms-cap" d="M-44 18 Q0 -44 44 18 Q0 30 -44 18Z"/><circle class="ms-dot" cx="-16" cy="-4" r="6"/><circle class="ms-dot" cx="14" cy="-10" r="5"/></g>' +
+      '<g class="ms-shroom" transform="translate(900,148) scale(.8)"><path class="ms-stem" d="M-9 62 Q-10 26 0 14 L12 14 Q20 26 18 62Z"/>' +
+      '<path class="ms-cap" d="M-44 18 Q0 -44 44 18 Q0 30 -44 18Z"/><circle class="ms-dot" cx="-16" cy="-4" r="6"/><circle class="ms-dot" cx="14" cy="-10" r="5"/></g>' +
+      '<g class="ms-shroom" transform="translate(1560,162) scale(.9)"><path class="ms-stem" d="M-9 62 Q-10 26 0 14 L12 14 Q20 26 18 62Z"/>' +
+      '<path class="ms-cap" d="M-44 18 Q0 -44 44 18 Q0 30 -44 18Z"/><circle class="ms-dot" cx="-16" cy="-4" r="6"/><circle class="ms-dot" cx="14" cy="-10" r="5"/></g>' +
+      '<g class="ms-cabin" transform="translate(1080,116)"><rect class="ms-cabin-wall" x="-38" y="0" width="76" height="60" rx="6"/>' +
+      '<path class="ms-cabin-roof" d="M-50 4 L0 -36 L50 4Z"/><rect class="ms-cabin-win" x="-22" y="16" width="18" height="18" rx="3"/>' +
+      '<rect class="ms-cabin-door" x="10" y="28" width="18" height="32" rx="3"/></g>' +
+      '<g class="ms-chest" transform="translate(1780,132)"><path class="ms-chest-lid" d="M-32 0 Q0 -28 32 0Z"/>' +
+      '<rect class="ms-chest-box" x="-30" y="0" width="60" height="38" rx="5"/><rect class="ms-chest-lock" x="-6" y="6" width="12" height="14" rx="2"/></g>' +
+      '<g class="ms-sign" transform="translate(680,132)"><rect class="ms-sign-post" x="-3" y="0" width="6" height="44"/>' +
+      '<path class="ms-sign-board" d="M-30 -14 L26 -14 L38 -2 L26 10 L-30 10Z"/></g>' +
+      '</svg>';
+  }
+
   function scrollToCurrent() {
     var now = document.querySelector('#mTrack .m-node.now');
-    if (now && now.scrollIntoView) now.scrollIntoView({ block: 'center' });
+    if (now && now.scrollIntoView) now.scrollIntoView({ inline: 'center', block: 'nearest' });
   }
 
   global.GameMap = { show: show, scrollToCurrent: scrollToCurrent, subject: function () { return cur; }, mod: mod };

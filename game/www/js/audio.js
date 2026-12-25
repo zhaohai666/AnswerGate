@@ -25,8 +25,14 @@
     if (ctx.state === 'suspended' && ctx.resume) ctx.resume();
   };
 
+  /** 音效与背景音乐各自独立开关：BGM 走 bgmBus，不应被「音效」开关连带静音 */
+  function busOn(o) {
+    var st = Store.settings();
+    return o && o.bus === bgmBus ? !!st.bgm : !!st.sfx;
+  }
+
   function tone(o) {
-    if (!ready || !Store.settings().sfx) return;
+    if (!ready || !busOn(o)) return;
     var t0 = ctx.currentTime + (o.at || 0);
     var osc = ctx.createOscillator();
     var g = ctx.createGain();

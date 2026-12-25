@@ -236,8 +236,7 @@
       else if (t.id === 'impBtn') doImport();
       else if (t.id === 'impClr') Profiles.confirm('清空导入题库？', '自定义导入的题目会全部删除，内置题库不受影响。', function () { Store.clearCustom(); render(); });
       else if (t.id === 'gRestart') Profiles.confirm('重新开局？', '当前孩子的关卡星级与进度会重置为第 1 关，练习记录与错题本保留。', function () {
-        var keep = { records: Store.records(), mistakes: true };
-        Store.resetProgress(); U.toast('已重新开局'); App.go('home'); void keep;
+        Store.resetProgress(); U.toast('已重新开局'); App.go('home');
       });
       else if (t.id === 'gResetWipe') Profiles.confirm('清空这个孩子的全部数据？', '关卡进度、错题本、统计记录、金币时长都会被永久删除，其他孩子不受影响。', function () {
         Store.resetProgress(); App.go('home');
@@ -268,16 +267,22 @@
     var lines = raw.split(/\r?\n/).map(function (l) { return l.trim(); }).filter(Boolean);
     var grade = (Store.profile() || {}).grade || 3;
     var ok = [], bad = [];
+    var seen = {};
+    (Store.customBank() || []).forEach(function (r) { seen[r.g + '|' + r.stem] = 1; });
     lines.forEach(function (l, i) {
       var p = l.split('|').map(function (x) { return x.trim(); });
       if (p.length < 7) return bad.push((i + 1) + ' 行：字段不足（需要 年级|题干|4 个选项|答案序号）');
       var g = +p[0], ans = +p[6] - 1;
       if (!(g >= 1 && g <= 6)) return bad.push((i + 1) + ' 行：年级必须是 1-6');
       if (!(ans >= 0 && ans < 4)) return bad.push((i + 1) + ' 行：答案序号必须是 1-4');
-      if (!p[1]) return bad.push((i + 1) + ' 行：题干为空');
+      if (!p[1] || !p[2] || !p[3] || !p[4] || !p[5]) return bad.push((i + 1) + ' 行：题干或 4 个选项不能为空');
+      if (new Set([p[2], p[3], p[4], p[5]]).size !== 4) return bad.push((i + 1) + ' 行：4 个选项不能重复');
       if (g > grade) return bad.push((i + 1) + ' 行：' + g + ' 年级高于当前档案（' + grade + '），按不超纲规则拒绝');
+      var sig = g + '|' + p[1];
+      if (seen[sig]) return bad.push((i + 1) + ' 行：题目已导入，已跳过重复');
+      seen[sig] = 1;
       ok.push({
-        id: 'custom-' + Math.abs(hash(p[1])), subj: 'custom', ty: 'custom', k: 'c', skill: 'R', g: g, d: 2,
+        id: 'custom-' + Math.abs(hash(sig)), subj: 'custom', ty: 'custom', k: 'c', skill: 'R', g: g, d: 2,
         stem: p[1], opts: [p[2], p[3], p[4], p[5]], ans: ans, ansText: p[2 + ans],
         hint: '看看哪个更合适～', why: p[7] || '', kp: '自定义题', custom: true
       });
@@ -296,7 +301,7 @@
     var info = {};
     try { info = JSON.parse(GateBridge.appInfo()) || {}; } catch (e) {}
     document.getElementById('gAbout').innerHTML =
-      '版本 <b>v' + (info.version || '6.2.1') + '</b>　Android API <b>' + (info.api || '-') + '</b>　分辨率 <b>' + (info.wpx || '-') + '×' + (info.hpx || '-') + '</b><br>' +
+      '版本 <b>v' + (info.version || '6.2.2') + '</b>　Android API <b>' + (info.api || '-') + '</b>　分辨率 <b>' + (info.wpx || '-') + '×' + (info.hpx || '-') + '</b><br>' +
       '语音能力：' + jn(info) +
       '<div class="g-perm">已申请权限：<b>RECORD_AUDIO（仅听说题使用时申请，可拒绝）</b>、VIBRATE。未申请任何网络权限，可在系统「应用信息 → 权限」中核对。</div>';
   }

@@ -23,16 +23,16 @@
     }
     return c > 0;
   }
-  /** a-b 是否含退位 */
+  /** a-b 是否含退位（含连续借位，如 100-1） */
   function hasBorrow(a, b) {
-    var x = String(a), y = String(b), i = x.length - 1, j = y.length - 1, br = 0;
+    var x = String(a), y = String(b), i = x.length - 1, j = y.length - 1, br = 0, got = false;
     while (i >= 0) {
-      var dv = (i >= 0 ? +x[i] : 0) - br;
+      var dv = (+x[i]) - br;
       var sv = (j >= 0 ? +y[j] : 0);
-      if (dv < sv) return true;
-      br = 0; i--; j--;
+      if (dv < sv) { br = 1; got = true; } else br = 0;
+      i--; j--;
     }
-    return false;
+    return got;
   }
 
   function capFor(grade, cfg) {

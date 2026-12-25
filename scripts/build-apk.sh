@@ -26,15 +26,18 @@ JAVA_HOME_PICKED="$(pick_java)"
 export JAVA_HOME="$JAVA_HOME_PICKED"
 
 guess_sdk() {
-  for c in "${ANDROID_HOME:-}" "${ANDROID_SDK_ROOT:-}" "$HOME/Library/Android/sdk" /usr/local/share/android-sdk "$HOME/Android/Sdk"; do
+  for c in "${ANDROID_HOME:-}" "${ANDROID_SDK_ROOT:-}" "$HOME/Library/Android/sdk" /usr/local/share/android-sdk "$HOME/Android/Sdk" "${LOCALAPPDATA:-}/Android/Sdk" "$HOME/AppData/Local/Android/Sdk"; do
     [ -n "$c" ] && [ -d "$c/platforms" ] && { echo "$c"; return; }
   done
   echo ""
 }
 SDK="$(guess_sdk)"
 [ -n "$SDK" ] || { echo "!! 未找到 Android SDK（需要 platforms/android-34 与 build-tools/34.0.0）"; exit 1; }
+SDK="$(printf '%s' "$SDK" | sed 's|\\|/|g')"
 export ANDROID_HOME="$SDK"; export ANDROID_SDK_ROOT="$SDK"
-echo "sdk.dir=$SDK" > "$ANDROID_PROJ/local.properties"
+# Windows 路径含盘符冒号，写进 Java properties 必须转义
+SDK_PROP="$(printf '%s' "$SDK" | sed 's|:|\\:|g')"
+echo "sdk.dir=$SDK_PROP" > "$ANDROID_PROJ/local.properties"
 [ -f "$SDK/platforms/android-34/android.jar" ] || echo "!! 缺少 platforms/android-34"
 [ -d "$SDK/build-tools/34.0.0" ] || echo "!! 缺少 build-tools/34.0.0"
 
@@ -44,15 +47,15 @@ if [ -z "$GRADLE_BIN" ]; then
     [ -x "$c" ] && { GRADLE_BIN="$c"; break; }
   done
 fi
-[ -n "$GRADLE_BIN" ] || { echo "!! 未找到 gradle（可安装 Gradle 8.7，或在 Android Studio 中直接构建 android/）"; exit 1; }
+[ -n "$GRADLE_BIN" ] || { echo "!! 未找到 gradle（可安装 Gradle 8.7+，或设置 GRADLE_BIN 指向 gradle.bat / gradle，或在 Android Studio 中直接构建 android/）"; exit 1; }
 echo "==> JAVA_HOME=$JAVA_HOME"
 echo "==> ANDROID_HOME=$SDK"
 echo "==> GRADLE=$GRADLE_BIN"
 
 # ---------- 题库自检 ----------
 if [ "${1:-}" = "--verify" ] || [ "${2:-}" = "--verify" ]; then
-  echo "==> node tools/verify_bank.js"
-  node tools/verify_bank.js
+  echo "==> npm run qa（内容层 + 界面回归，替代 v4 遗留的 verify_bank.js）"
+  npm run qa
 fi
 
 # ---------- 构建 ----------

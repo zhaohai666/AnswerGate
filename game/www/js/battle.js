@@ -12,11 +12,40 @@
   var S = null;                 // 当前对局状态
   var LOCK = false;             // 结果展示期锁点击
   var sysFail = 0;              // 连续系统失败次数
+  var SESSION = 0;              // 对局代号：退出/重开后作废旧回调，避免 S=null 崩溃
+  var timers = [];              // 当前对局的逻辑定时器
   var root = null, el = {};
+  var bridgeEl = null;          // 过关过桥演出层
+  var introEl = null;           // 关卡开场演出层
 
   var SKILL_NAME = { L: '听', S: '说', R: '读', W: '写' };
 
   function $(id) { return root.querySelector('#' + id); }
+  function closeBridge() {
+    if (bridgeEl && bridgeEl.parentNode) bridgeEl.parentNode.removeChild(bridgeEl);
+    bridgeEl = null;
+  }
+  function closeIntro() {
+    if (introEl && introEl.parentNode) introEl.parentNode.removeChild(introEl);
+    introEl = null;
+  }
+
+  /** 绑定当前对局的延时回调：会话切换或退出后自动作废 */
+  function later(fn, ms) {
+    var sid = SESSION;
+    var id = setTimeout(function () {
+      timers = timers.filter(function (t) { return t !== id; });
+      if (sid !== SESSION || !S) return;
+      fn();
+    }, ms);
+    timers.push(id);
+    return id;
+  }
+  function clearTimers() {
+    timers.forEach(clearTimeout);
+    timers = [];
+  }
+  function invalidate() { clearTimers(); closeBridge(); closeIntro(); SESSION++; }
 
   /* ---------------- 渲染骨架 ---------------- */
   function mount() {
@@ -25,16 +54,20 @@
     root.dataset.v5 = '1';
     root.innerHTML =
       '<div class="b-hud">' +
-      '  <button class="b-quit" id="bQuit" aria-label="退出">🏠</button>' +
+      '  <button class="b-quit" id="bQuit" aria-label="退出">⏸</button>' +
       '  <div class="b-prog"><div class="b-prog-top"><span id="bCount">1 / 10</span><span id="bMode">闯关</span></div>' +
-      '    <div class="b-bar"><i id="bBar"></i></div></div>' +
-      '  <div class="b-who" id="bWho">🦊</div>' +
+      '    <div class="b-bar"><i id="bBar"></i><span class="b-prog-marker" id="bProgMarker">🦊</span></div></div>' +
+      '  <div class="b-who" id="bWho">🪙 0</div>' +
       '</div>' +
       '<div class="b-stage" id="bStage">' +
       '  <div class="b-sc-sky"></div><div class="b-sc-sun"></div>' +
       '  <div class="b-sc-cloud k1">☁️</div><div class="b-sc-cloud k2">☁️</div><div class="b-sc-cloud k3">⛅</div>' +
-      '  <div class="b-sc-hill"></div><div class="b-sc-ground"></div>' +
+      '  <div class="b-sc-far" id="bScFar"></div>' +
+      '  <div class="b-sc-hill"></div>' +
+      '  <div class="b-sc-mid" id="bScMid"></div>' +
+      '  <div class="b-sc-ground"></div><div class="b-sc-front" id="bScFront"></div>' +
       '  <div class="b-sc-decor" id="bDecor"></div>' +
+      '  <div class="b-sc-weather" id="bScWeather"></div>' +
       '  <div class="b-hero" id="bHero">' +
       '    <img class="b-hero-img" id="bHeroImg" src="img/fox.webp" alt="" />' +
       '    <div class="b-hero-shadow"></div><div class="b-hero-name" id="bHeroName">小狐</div>' +
@@ -50,6 +83,7 @@
       '<div class="b-q" id="bQ">' +
       '  <div class="b-tag" id="bTag"></div>' +
       '  <div class="b-stem" id="bStem"></div>' +
+      '  <div class="b-prog-under" id="bProgUnder"><i id="bBarUnder"></i><span class="b-prog-hammer" id="bProgHammer">🔨</span></div>' +
       '  <div class="b-tools" id="bTools"></div>' +
       '  <div class="b-body" id="bBody"></div>' +
       '  <div class="b-judge" id="bJudge" hidden></div>' +
@@ -63,9 +97,11 @@
   function bind() {
     el.stage = $('bStage');
     el.quit = $('bQuit'); el.count = $('bCount'); el.mode = $('bMode'); el.bar = $('bBar');
+    el.marker = $('bProgMarker'); el.barUnder = $('bBarUnder'); el.hammer = $('bProgHammer');
     el.who = $('bWho'); el.mon = $('bMon'); el.monName = $('bMonName'); el.monHp = $('bMonHp');
     el.monIco = $('bMonIco'); el.monTip = $('bMonTip'); el.hero = $('bHero'); el.fx = $('bFx');
     el.decor = $('bDecor'); el.flash = $('bFlash');
+    el.far = $('bScFar'); el.mid = $('bScMid'); el.front = $('bScFront'); el.weather = $('bScWeather');
     el.heroImg = $('bHeroImg'); el.heroName = $('bHeroName');
     el.q = $('bQ');
     el.tag = $('bTag'); el.stem = $('bStem'); el.tools = $('bTools'); el.body = $('bBody'); el.judge = $('bJudge');
@@ -74,7 +110,10 @@
 
   /* ---------------- 开始一局 ---------------- */
   function open(cfg) {
+    invalidate();
+    S = null; LOCK = false; sysFail = 0;
     mount();
+    root.classList.remove('b-clear');
     var prof = Store.profile() || { name: '闯关者', grade: 3, avatar: '🦊' };
     var grade = cfg.grade || prof.grade;
     var mode = cfg.mode || 'quest';
@@ -100,7 +139,7 @@
     };
     nextMonster(true);
     var p = Store.profile() || {};
-    el.who.textContent = (p.avatar || '🦊') + ' ' + (p.name || '') + ' · ' + grade + '年级';
+    if (el.marker) el.marker.textContent = p.avatar || '🦊';
     paintHero(p);
     paintScene();
     el.mode.textContent = (mode === 'quest' ? CONTENT.levelName(subj, level) : ({ free: '自由练习', spec: '专项练习', redo: '错题重打' }[mode] || '练习')) +
@@ -127,11 +166,15 @@
     el.monName.textContent = monLabel(S.mon, S.mi);
     el.monTip.textContent = S.mon.boss ? 'BOSS！多点几下定能打过！' : '答对一题就能攻击一次！';
     el.mon.classList.toggle('boss', !!S.mon.boss);
+    el.mon.classList.remove('guard', 'guard-break');
+    if (S.mon.boss) el.mon.classList.add('guard');       /* BOSS 回合先举盾，答对破盾后受击 */
+    if (el.hero) el.hero.classList.toggle('has-bubble', !!S.mon.boss);
     paintHp();
     if (!first) {
       el.mon.classList.remove('b-mon-spawn'); void el.mon.offsetWidth;
       el.mon.classList.add('b-mon-spawn');
       Sound.sfx(S.mon.boss ? 'boss' : 'spawn');
+      if (S.mon.boss) Sound.sfx('prop');
       pop((ma ? '⚔️ ' : S.ico + ' ') + monLabel(S.mon, S.mi) + ' 出现！', 0, -60, '#FF9F2E');
       if (S.mon.boss && el.stage) { el.stage.classList.add('bossin'); setTimeout(function () { el.stage.classList.remove('bossin'); }, 700); }
     }
@@ -142,7 +185,12 @@
     el.monHp.style.width = Math.max(0, S.hp / total * 100) + '%';
     var done = S.i + (LOCK ? 1 : 0);
     el.count.textContent = Math.min(done, S.target) + ' / ' + S.target;
-    el.bar.style.width = (S.i / S.target * 100) + '%';
+    var pct = Math.min(100, done / Math.max(1, S.target) * 100);
+    el.bar.style.width = pct + '%';
+    if (el.barUnder) el.barUnder.style.width = pct + '%';
+    if (el.marker) el.marker.style.left = pct + '%';
+    if (el.hammer) el.hammer.style.left = pct + '%';
+    if (el.who) el.who.textContent = '🪙 ' + Store.coins();
   }
 
   /* ---------------- 舞台美术（参考趣味算数：远景 + 草地 + 主角 + 怪兽） ---------------- */
@@ -223,6 +271,20 @@
       for (var k = 0; k < 10; k++) html += '<i class="tw" style="left:' + (5 + k * 9) + '%;top:' + (6 + (k % 4) * 9) + '%;font-size:11px">✨</i>';
     }
     if (el.decor) el.decor.innerHTML = html;
+    /* 分层童趣场景：远景树影 → 中景大蘑菇/树屋/宝箱/路牌 → 前景厚土层草丛 → 天气粒子 */
+    if (el.far) el.far.innerHTML = sceneFarSvg();
+    if (el.mid) el.mid.innerHTML = sceneMidSvg();
+    if (el.front) el.front.innerHTML = '<div class="b-sc-turf"></div><div class="b-sc-soil"></div>';
+    if (el.weather) {
+      var wk = sc.cls === 'snow' ? 'snow' : (sc.cls === 'night' ? 'firefly' : (sc.cls === 'lava' ? 'ember' : 'rain'));
+      var wh = '';
+      for (var p = 0; p < 14; p++) {
+        wh += '<i style="left:' + (4 + p * 7) + '%;animation-delay:' + (-(p * 0.37)).toFixed(2) +
+          's;animation-duration:' + (2.3 + (p % 4) * 0.45).toFixed(2) + 's"></i>';
+      }
+      el.weather.className = 'b-sc-weather w-' + wk;
+      el.weather.innerHTML = wh;
+    }
     /* 机甲主题：钢铁城市天际线（内联 SVG）+ 能量光柱，作为 L1 舞台的后景 */
     var hero = el.stage.querySelector('.b-hero');
     var city = el.stage.querySelector('.b-sc-city');
@@ -237,6 +299,49 @@
     if (t) t.textContent = th.cloud || (sc.cls === 'night' ? '🌕' : (sc.cls === 'snow' ? '🌨️' : '⛅'));
   }
 
+  /** 远景淡色树影与山脊（内联 SVG，无外部资源） */
+  function sceneFarSvg() {
+    return '<svg class="b-far-svg" viewBox="0 0 800 400" preserveAspectRatio="xMidYMax slice" aria-hidden="true">' +
+      '<path class="f-ridge" d="M0 282 Q120 226 240 268 T500 248 T800 274 L800 400 L0 400Z"/>' +
+      '<g class="f-trees">' +
+      '<path class="f-tree" d="M46 282 Q72 174 98 282Z"/>' +
+      '<path class="f-tree" d="M158 280 Q192 146 226 280Z"/>' +
+      '<path class="f-tree" d="M286 278 Q316 180 346 278Z"/>' +
+      '<path class="f-tree" d="M466 276 Q500 160 534 276Z"/>' +
+      '<path class="f-tree" d="M626 280 Q656 176 686 280Z"/>' +
+      '<path class="f-tree" d="M718 282 Q752 158 786 282Z"/>' +
+      '</g></svg>';
+  }
+
+  /** 中景大蘑菇 / 树屋 / 宝箱 / 路牌（原创手绘几何，配色由 V66 CSS 按主题切换） */
+  function sceneMidSvg() {
+    return '<svg class="b-mid-svg" viewBox="0 0 800 400" preserveAspectRatio="xMidYMax slice" aria-hidden="true">' +
+      '<g class="m-shroom">' +
+      '<path class="m-stem" d="M124 306 Q122 262 134 246 L158 246 Q170 262 168 306Z"/>' +
+      '<path class="m-cap" d="M90 250 Q134 182 178 250 Q134 264 90 250Z"/>' +
+      '<circle class="m-dot" cx="118" cy="232" r="7"/><circle class="m-dot" cx="148" cy="222" r="6"/>' +
+      '<circle class="m-dot" cx="160" cy="243" r="5"/>' +
+      '</g>' +
+      '<g class="m-house">' +
+      '<path class="m-trunk" d="M372 310 L378 238 L404 238 L410 310Z"/>' +
+      '<rect class="m-wall" x="358" y="232" width="66" height="52" rx="8"/>' +
+      '<path class="m-roof" d="M348 236 L391 186 L434 236Z"/>' +
+      '<circle class="m-win" cx="391" cy="254" r="10"/>' +
+      '<rect class="m-door" x="382" y="268" width="18" height="16" rx="4"/>' +
+      '</g>' +
+      '<g class="m-chest">' +
+      '<path class="m-chest-lid" d="M556 276 Q592 240 628 276Z"/>' +
+      '<rect class="m-chest-box" x="560" y="274" width="64" height="40" rx="6"/>' +
+      '<rect class="m-lock" x="586" y="280" width="12" height="16" rx="3"/>' +
+      '</g>' +
+      '<g class="m-sign">' +
+      '<rect class="m-sign-post" x="690" y="256" width="8" height="54" rx="2"/>' +
+      '<path class="m-sign-board" d="M654 248 L722 248 L736 262 L722 276 L654 276Z"/>' +
+      '</g>' +
+      '<path class="m-grass" d="M20 312 Q34 292 48 312 Q62 286 76 312 M220 312 Q236 290 252 312 Q266 294 280 312 M480 312 Q496 290 512 312 Q526 286 540 312 M700 312 Q714 292 728 312"/>' +
+      '</svg>';
+  }
+
   /** 主角形象：默认用内置小狐插画，选了其它头像时用 emoji */
   function paintHero(p) {
     var t = TH(), av = t.hero || p.avatar || '🦊';   /* 主题优先：向日葵 / 奥特曼 / 机甲 */
@@ -248,9 +353,7 @@
       el.hero.innerHTML = '<div class="b-hero-art" id="bHeroArt">' + Mecha.svg(ha) + '</div>' +
         '<div class="b-hero-shadow"></div><div class="b-hero-name">' + esc(hn) + '</div>';
       el.heroImg = null;
-      return;
-    }
-    if (av === '🦊') {
+    } else if (av === '🦊') {
       el.hero.innerHTML = '<img class="b-hero-img" id="bHeroImg" src="img/fox.webp" alt="" />' +
         '<div class="b-hero-shadow"></div><div class="b-hero-name">' + esc(p.name || '小狐') + '</div>';
     } else {
@@ -263,6 +366,11 @@
       el.heroImg.parentNode.replaceChild(e, el.heroImg);
       el.heroImg = null;
     };
+    /* BOSS 关主角头顶的白色思维气泡：展示道具，示意「答题 → 用道具破盾 → 击杀」 */
+    el.hero.classList.toggle('has-bubble', !!(S && S.mon && S.mon.boss));
+    var bubble = U.el('div', 'b-hero-bubble', { plant: '🔨', ultra: '⭐', robot: '🔧' }[t.key] || '🔨');
+    bubble.setAttribute('aria-label', '道具气泡');
+    el.hero.appendChild(bubble);
   }
 
   /* ---------------- 攻击演出：冲刺 → 弹道 → 命中爆星 → 击退 → 掉币 ---------------- */
@@ -310,8 +418,11 @@
   }
 
     /* ---------------- 单题渲染 ---------------- */
-  function render() {
-    LOCK = false; sysFail = 0;
+  function render(keepSysFail) {
+    LOCK = false;
+    if (!keepSysFail) sysFail = 0;
+    if (S.mon && S.mon.boss) el.mon.classList.add('guard');   /* BOSS 每题举盾，答对破盾后受击 */
+    else el.mon.classList.remove('guard', 'guard-break');
     el.judge.hidden = true;
     el.judge.className = 'b-judge';
     if (el.q) el.q.classList.remove('judge-on');
@@ -327,16 +438,26 @@
     if (q.svg) st += '<div class="b-svg">' + q.svg + '</div>';
     if (q.pic) st += '<div class="b-pic">' + esc(q.pic) + '</div>';
     st += '<div class="b-stem-txt">' + esc(q.stem) + '</div>';
+    var cap = hintCap(q);
+    if (cap) st += '<div class="b-hint-cap">💡 ' + esc(cap) + '</div>';
     el.stem.innerHTML = st;
+    /* 白卡题板从上方滑入：移除后强制重排，保证每题都重新播放入场 */
+    el.stem.classList.remove('q-in');
+    void el.stem.offsetWidth;
+    el.stem.classList.add('q-in');
 
-    /* 听力工具：重听 + 语速（不设倒计时） */
-    var tools = '';
+    /* 朗读工具：所有学科均可「读题」，听力题另给示范与慢速（不设倒计时） */
+    var tools = '<button class="b-tool b-tool-say" id="bReadStem">🔊 读题</button>';
     if (q.aud) {
       tools += '<button class="b-tool" id="bHear">🔊 听一遍</button>';
       tools += '<button class="b-tool" id="bSlow">🐢 慢一点</button>';
     }
     tools += '<button class="b-tool b-tool-quit" id="bSkip">跳过这题</button>';
     el.tools.innerHTML = tools;
+    U.on($('bReadStem'), 'click', function () {
+      Sound.sfx('tap');
+      speakText(q.stem, $('bReadStem'), S.subj === 'english' ? 'en' : 'zh');
+    });
     if (q.aud) {
       U.on($('bHear'), 'click', function () { say(q.aud, q.al, false); });
       U.on($('bSlow'), 'click', function () { say(q.aud, q.al, true); });
@@ -355,9 +476,70 @@
     else renderChoice(q, body);
   }
 
+  /** 知识点提示胶囊：只给方法线索，不泄露答案；无合适线索时返回空串 */
+  function hintCap(q) {
+    if (!q || q.k === 'read' || q.k === 'say') return '';
+    /* 参考视频数学题板只呈算式，不挂提示条；课程题保留方法胶囊 */
+    if ((S && S.subj === 'math') || /^calc_|^funmath/.test(q.ty || '')) return '';
+    var ty = q.ty || '';
+    var stem = String(q.stem || '');
+    var m, s;
+    if (/^\s*\d+\s*[+\-×÷*\/]\s*\d+/.test(stem) || /^calc_|^funmath/.test(ty)) {
+      m = stem.match(/(\d+)\s*\+\s*(\d+)\s*=?\s*$/);
+      if (m) {
+        if (stem.indexOf('=') < 0 && +m[1] !== +m[2]) return m[1] + ' + ' + m[2] + ' = ' + m[2] + ' + ' + m[1];
+        return (+m[1] % 10) + (+m[2] % 10) >= 10 ? '个位满十，向十位进 1' : '先算个位，再算十位';
+      }
+      s = stem.match(/(\d+)\s*-\s*(\d+)\s*=?\s*$/);
+      if (s) {
+        return (+s[1] >= 10 && (+s[1] % 10) < (+s[2] % 10)) ? '个位不够减，向十位借 1 当 10' : '数位对齐，从个位减起';
+      }
+      if (stem.indexOf('×') >= 0 || stem.indexOf('*') >= 0) return '想乘法口诀，交换两个数结果不变';
+      if (stem.indexOf('÷') >= 0 || stem.indexOf('/') >= 0) return '用乘法口诀反过来想：商 × 除数 = 被除数';
+    }
+    var MAP = {
+      cn_pinyin: '先读准声母和韵母，再看声调', cn_poly: '结合词语意思判断读音',
+      cn_shape: '看偏旁部首，想想字义区别', cn_syn: '把词放进句子里读一读',
+      cn_poem: '回忆上下句，注意易错字', cn_idiom: '想想成语背后的小故事',
+      cn_wrong: '读完整句，找搭配或标点问题', cn_fill: '想想这句话缺了什么词',
+      en_listen_word: '仔细听关键词，再对照选项', en_listen_sent: '抓关键词和语气，别急着选',
+      en_read_pic: '先看图，再认单词首音', en_read_ipa: '对照音标，注意长短音',
+      en_read_gram: '看人称和时态，先排除明显错的', en_read_phon: '拼一拼字母组合的发音',
+      en_write_spell: '按读音拆分音节再拼字母', en_write_order: '先找主语，再排动词和宾语',
+      en_write_trans: '想想这个词的常见搭配', gn_life: '联系生活经验想一想',
+      gn_sci: '想想现象背后的科学道理', gn_safe: '安全第一，选最稳妥的做法',
+      gn_cult: '回忆传统节日和习俗'
+    };
+    if (MAP[ty]) return MAP[ty];
+    if (q.kp && /计算|口算|加减|乘除/.test(q.kp)) return '先看清运算符号，再按数位计算';
+    return '';
+  }
+
   function say(text, lang, slow) {
     if (!text) return;
-    Voice.speak({ text: text, lang: lang || 'zh', rate: slow ? 'slow' : (Voice.rate() || 'normal'), id: 'b' + Date.now() });
+    /* 语速必须是数值：原生桥 optDouble 解析不了 'slow' 字符串，会回退成 0.9 反而比默认更快 */
+    Voice.speak({ text: text, lang: lang || 'zh', rate: slow ? 0.55 : (Voice.rate() || 0.9), id: 'b' + Date.now() });
+  }
+  /** 自动判定朗读语种：含汉字→中文，纯字母→英文；默认按学科 */
+  function sayLang(text, def) {
+    var s = String(text || '');
+    if (/[\u4e00-\u9fff]/.test(s)) return 'zh';
+    if (/[A-Za-z]/.test(s)) return 'en';
+    return def || 'zh';
+  }
+  /** 清理题干/选项里的标记与占位符，避免 TTS 念出符号 */
+  function cleanSay(text) {
+    return String(text || '').replace(/<[^>]+>/g, ' ')
+      .replace(/[_\uFF3F]{2,}/g, '，').replace(/[🔊📜🧮🔤🔭📝💡✨⭐🎵▶]/g, ' ')
+      .replace(/\s+/g, ' ').trim();
+  }
+  /** 朗读任意文本并给按钮高亮反馈；点击读题/读选项都走这里 */
+  function speakText(text, btn, defLang) {
+    var t = cleanSay(text);
+    if (!t) return Promise.resolve({ ok: false, reason: 'empty' });
+    if (btn) btn.classList.add('speaking');
+    return Voice.speak({ text: t, lang: sayLang(t, defLang), rate: Voice.rate() || 0.9, id: 'b' + Date.now() })
+      .then(function (r) { if (btn) btn.classList.remove('speaking'); return r; });
   }
   function autoPlay(q) {
     if (CONTENT.kindOf(q.ty) === 'listen' && q.aud && Voice.canRead(q.al)) setTimeout(function () { if (S && S.qs[S.i] === q) say(q.aud, q.al); }, 220);
@@ -365,9 +547,22 @@
 
   function renderChoice(q, box) {
     var grid = U.el('div', 'b-opts');
+    Sound.sfx('tick');                       /* 选项阶梯弹出：轻脆提示音 */
     (q.opts || []).forEach(function (o, i) {
       var b = U.el('button', 'b-opt');
       b.innerHTML = '<span class="b-opt-i">' + 'ABCD'.charAt(i) + '</span><span class="b-opt-t">' + esc(o) + '</span>';
+      var sayBtn = U.el('button', 'b-opt-say', '🔊');
+      sayBtn.type = 'button';
+      sayBtn.setAttribute('aria-label', '朗读选项 ' + esc(o));
+      U.on(sayBtn, 'click', function (e) {
+        e.stopPropagation();                       /* 只读不答题 */
+        Sound.sfx('tap');
+        speakText(o, sayBtn, S.subj === 'english' ? 'en' : 'zh');
+      });
+      b.appendChild(sayBtn);
+      /* 左→右阶梯弹出：--i 控制 90ms 延迟，与 opt-in 动画配合 */
+      b.style.setProperty('--i', i);
+      b.classList.add('opt-in');
       U.on(b, 'click', function () { answer(i === q.ans, i, b); });
       grid.appendChild(b);
     });
@@ -376,41 +571,87 @@
 
   function renderTF(q, box) {
     var grid = U.el('div', 'b-opts b-opts-2');
-    [['✓ 对', 1], ['✗ 错', 0]].forEach(function (p) {
+    Sound.sfx('tick');
+    [['✓ 对', 1], ['✗ 错', 0]].forEach(function (p, i) {
       var b = U.el('button', 'b-opt');
       b.innerHTML = '<span class="b-opt-t">' + p[0] + '</span>';
+      var sayBtn = U.el('button', 'b-opt-say', '🔊');
+      sayBtn.type = 'button';
+      U.on(sayBtn, 'click', function (e) { e.stopPropagation(); Sound.sfx('tap'); speakText(p[0], sayBtn, 'zh'); });
+      b.appendChild(sayBtn);
+      b.style.setProperty('--i', i);
+      b.classList.add('opt-in');
       U.on(b, 'click', function () { answer(!!q.ans === !!p[1], p[0], b); });
       grid.appendChild(b);
     });
     box.appendChild(grid);
   }
 
-  var numBuf = '';
+  var numBuf = '', numAutoTimer = null, numSubmit = null;
+  /** 数学键盘复刻：1-9 / 0 / × 共 11 键一行，答案逐位显示在题板等号后 */
   function renderNum(q, box) {
-    numBuf = '';
-    var wrap = U.el('div', 'b-num');
-    var view = U.el('div', 'b-num-view'); view.textContent = '—';
+    numBuf = ''; numAutoTimer = null;
+    var view = U.el('span', 'b-num-inline');
+    var stemTxt = el.stem.querySelector('.b-stem-txt');
+    if (stemTxt) stemTxt.appendChild(view);
+    paintNumView(view);
     var pad = U.el('div', 'b-num-pad');
     '1234567890'.split('').forEach(function (c) { pad.appendChild(numKey(c, view, q)); });
-    var del = U.el('button', 'b-key b-key-fn'); del.textContent = '⌫';
-    U.on(del, 'click', function () { numBuf = numBuf.slice(0, -1); view.textContent = numBuf || '—'; Sound.sfx('tap'); });
-    var neg = U.el('button', 'b-key b-key-fn'); neg.textContent = '−';
-    U.on(neg, 'click', function () { if (!numBuf) numBuf = '-'; view.textContent = numBuf; });
-    var ok = U.el('button', 'b-key b-key-go'); ok.textContent = '攻击！';
-    U.on(ok, 'click', function () {
-      if (!numBuf || numBuf === '-') { U.toast('先填个数字'); return; }
-      answer(norm(numBuf) === norm(q.ans), numBuf, null, [ok]);
-    });
-    pad.appendChild(del); pad.appendChild(neg); pad.appendChild(ok);
-    wrap.appendChild(view); wrap.appendChild(pad); box.appendChild(wrap);
+    var ok = U.el('button', 'b-key b-key-go'); ok.textContent = '×';
+    ok.setAttribute('aria-label', '提交答案');
+    numSubmit = ok;
+    U.on(ok, 'click', function () { submitNum(q, view, ok); });
+    pad.appendChild(ok);
+    box.appendChild(pad);
   }
   function numKey(c, view, q) {
     var b = U.el('button', 'b-key'); b.textContent = c;
     U.on(b, 'click', function () {
-      if (numBuf.replace('-', '').length >= 5) return;
-      numBuf += c; view.textContent = numBuf; Sound.sfx('tap');
+      if (LOCK || numBuf.length >= 5) return;
+      numBuf += c; paintNumView(view); Sound.sfx('tick'); keyHit(b);
+      var need = String(norm(q.ans)).length;
+      if (need > 0 && numBuf.length >= need) {
+        if (numAutoTimer) clearTimeout(numAutoTimer);
+        numAutoTimer = later(function () { submitNum(q, view, numSubmit); }, 260);
+      }
     });
     return b;
+  }
+  function submitNum(q, view, ok) {
+    if (LOCK) return;
+    if (!numBuf || numBuf === '-') { U.toast('先填个数字'); return; }
+    if (numAutoTimer) { clearTimeout(numAutoTimer); numAutoTimer = null; }
+    var isOk = norm(numBuf) === norm(q.ans);
+    paintNumView(view, isOk, q.ans);
+    if (ok) keyHit(ok);
+    answer(isOk, numBuf, null, ok ? [ok] : []);
+  }
+  /** 题板内联答案槽：逐位弹出，判定后正确位绿、错误位红 */
+  function paintNumView(view, judged, ans) {
+    U.clear(view);
+    if (judged === undefined) {
+      if (!numBuf) return;
+      numBuf.split('').forEach(function (ch, i) {
+        var d = U.el('b', 'b-digit', ch);
+        d.style.setProperty('--i', i);
+        view.appendChild(d);
+      });
+      return;
+    }
+    var right = norm(String(ans == null ? '' : ans)), cur = numBuf;
+    var len = Math.max(right.length, cur.length);
+    for (var i = 0; i < len; i++) {
+      var c = cur.charAt(i), r = right.charAt(i);
+      var d2 = U.el('b', 'b-digit ' + (c && c === r ? 'ok' : 'no'), c || '·');
+      d2.style.setProperty('--i', i);
+      view.appendChild(d2);
+    }
+  }
+  function keyHit(b) {
+    b.classList.remove('key-hit');
+    void b.offsetWidth;
+    b.classList.add('key-hit');
+    setTimeout(function () { b.classList.remove('key-hit'); }, 180);
   }
   function norm(v) { return String(v).replace(/\s/g, '').replace(/^0+(?=\d)/, '').replace('-0', '0'); }
 
@@ -521,7 +762,7 @@
       sysFail = 0;
     } else {
       var again = U.el('button', 'b-go'); again.textContent = '再试一次 🎙️';
-      U.on(again, 'click', function () { render(); });
+      U.on(again, 'click', function () { render(true); });
       acts.appendChild(again);
     }
   }
@@ -547,7 +788,7 @@
       S.coins += 2 + (S.combo >= 3 ? 1 : 0);
     } else {
       S.wrong++; S.combo = 0;
-      if (btn) btn.classList.add('bad');
+      if (btn) { btn.classList.add('bad'); btn.classList.add('shake'); }
       dodge();
       banner('wrong', q.hint || '差一点点～', q);
       Sound.sfx('wrong');
@@ -559,7 +800,7 @@
       markRight(q);
     }
     paintHp();
-    setTimeout(function () {
+    later(function () {
       S.i++;
       if (S.i >= S.target) return settle();
       if (S.mon && S.hp <= 0) nextMonster(false);
@@ -576,6 +817,12 @@
     var crit = S.combo >= 3;
     var dmg = 1 + (crit ? 0.5 : 0);
     S.hp = Math.max(0, S.hp - 1);
+    /* BOSS 举盾：答对先用道具破盾，再接弹道命中 */
+    if (el.mon.classList.contains('guard')) {
+      el.mon.classList.remove('guard');
+      el.mon.classList.add('guard-break');
+      Sound.sfx('prop');
+    }
     var hero = el.hero.querySelector('.b-hero-img, .b-hero-emoji') || el.hero;
     /* 基准用特效容器自身（#bFx 已脱离 .b-stage 铺满整屏），横竖屏坐标都不会偏 */
     var from = rectIn(hero, el.fx), to = rectIn(el.monIco, el.fx);
@@ -601,7 +848,7 @@
     setTimeout(function () { shot.parentNode && shot.parentNode.removeChild(shot); }, 520);
 
     /* 命中 */
-    setTimeout(function () {
+    later(function () {
       el.mon.classList.add('hit');
       if (el.flash) { el.flash.classList.add('go'); setTimeout(function () { el.flash.classList.remove('go'); }, 300); }
       burst(to.x, to.y, crit ? 14 : 9);
@@ -613,7 +860,7 @@
       }
       pop('-' + (dmg % 1 ? dmg.toFixed(1) : dmg) + (crit ? ' ×1.5' : ''), 0, 0, crit ? '#FF9F2E' : '#FF5F7E');
       paintHp();
-      setTimeout(function () { el.hero.classList.remove('atk'); el.mon.classList.remove('hit'); }, 480);
+      setTimeout(function () { el.hero.classList.remove('atk'); el.mon.classList.remove('hit', 'guard-break'); }, 480);
 
       /* 击杀：旋转爆裂 + 金币飞向 HUD */
       if (S.hp <= 0) {
@@ -637,6 +884,7 @@
   /** 答错：怪物举盾躲开（不扣血、不结束、不刺耳） */
   function dodge() {
     el.mon.classList.add('taunt');
+    if (S.mon && S.mon.boss) el.mon.classList.add('guard');   /* BOSS 举盾格挡 */
     Sound.sfx('taunt');
     var to = rectIn(el.monIco, el.fx);
     pop('躲开了～', 0, -18, '#FFC46B');
@@ -718,6 +966,7 @@
     }
     Sound.sfx(stars >= 3 ? 'win' : 'clear');
     if (el.hero) { el.hero.classList.add('cheer'); setTimeout(function () { el.hero.classList.remove('cheer'); }, 900); }
+    if (root) root.classList.add('b-clear');   /* 第 1 段：舞台柔化淡出，聚光留给主角欢呼 */
     if (Store.settings().shake && U.vibrate) U.vibrate([12, 40, 12]);
     showResult(stars, coins, gainMin, secs, perfect);
   }
@@ -733,9 +982,10 @@
     var o = U.el('div', 'b-over in');
     var canNext = S.mode === 'quest' && S.level < CONTENT.levelCount() && Store.isUnlocked(S.subj, S.level + 1);
     var isQuest = S.mode === 'quest';
+    var nextSubj = S.subj, nextLv = S.level + 1;
     o.innerHTML =
       '<div class="b-over-card">' +
-      '  <div class="b-over-title">' + (isQuest ? (perfect ? '🌟 全部答对！' : '🎉 通关成功！') : (perfect ? '🌟 全部答对，错题清空！' : '👍 练习完成！')) + '</div>' +
+      '  <div class="b-over-title"><span class="b-over-scroll">📜</span>' + (isQuest ? (perfect ? '🌟 全部答对！' : '🎉 通关成功！') : (perfect ? '🌟 全部答对，错题清空！' : '👍 练习完成！')) + '</div>' +
       '  <div class="b-stars">' + starRow(stars) + '</div>' +
       '  <div class="b-over-grid">' +
       '    <div><b>' + S.target + '</b><span>本题量</span></div>' +
@@ -753,12 +1003,74 @@
       '  </div>' +
       '</div>';
     root.appendChild(o);
-    U.on($('ovNext'), 'click', function () { closeOverlay(o); Battle.startLevel(S.subj, S.level + 1); });
+    /* 第 2 段：3 颗星依次砸落，与 CSS starDrop 的 0.12/0.36/0.60s 对齐 */
+    for (var si = 0; si < stars; si++) {
+      (function (idx) { later(function () { Sound.sfx('star'); }, idx * 240 + 120); })(si);
+    }
+    U.on($('ovNext'), 'click', function () {
+      var cfg = { subj: nextSubj, level: nextLv };
+      playBridge(function () { Battle.startLevel(cfg.subj, cfg.level); }, o);
+    });
     U.on($('ovAgain'), 'click', function () { closeOverlay(o); if (S.mode === 'redo') Mistakes.redo(null); else open(S.cfg); });
     U.on($('ovBack'), 'click', function () { closeOverlay(o); leave(); });
     confetti();
     checkBadges(stars, perfect);
     /* 全对时错题本里可能仍留历史错题，是否清理由徽章/错题本逻辑负责 */
+  }
+  /** 第 4 段：过关过桥演出（双绳 → 木板逐块铺设 → 主角过桥 → 视差滚动 → 淡出进入下一关） */
+  function playBridge(done, overlay) {
+    closeBridge();
+    if (overlay) closeOverlay(overlay);
+    var b = U.el('div', 'b-bridge');
+    var hero = (Store.profile() || {}).avatar || '🦊';
+    var planks = '', n = 10;
+    for (var i = 0; i < n; i++) planks += '<i class="b-bridge-plank" style="--i:' + i + '"></i>';
+    b.innerHTML =
+      '<div class="b-bridge-bg b-far">☁️　☁️　☁️</div>' +
+      '<div class="b-bridge-bg b-mid">🌳　🍄　🏠　🌳　🍄</div>' +
+      '<div class="b-bridge-rope r1"></div><div class="b-bridge-rope r2"></div>' +
+      '<div class="b-bridge-planks">' + planks + '</div>' +
+      '<div class="b-bridge-cliff l"></div><div class="b-bridge-cliff r"></div>' +
+      '<div class="b-bridge-chest">🎁</div>' +
+      '<div class="b-bridge-hero">' + esc(hero) + '</div>' +
+      '<button class="b-bridge-skip" id="bBridgeSkip">跳过 ▶</button>';
+    root.appendChild(b);
+    bridgeEl = b;
+    var finished = false;
+    var finish = function () {
+      if (finished) return;
+      finished = true;
+      closeBridge();
+      done();
+    };
+    U.on($('bBridgeSkip'), 'click', function () { Sound.sfx('tap'); finish(); });
+    for (var k = 0; k < n; k++) {
+      if (k % 2 === 0) (function (idx) { later(function () { Sound.sfx('tick'); }, idx * 120 + 60); })(k);
+    }
+    later(function () { Sound.sfx('swing'); }, 1350);
+    later(finish, 3200);
+  }
+  /** 关卡开场演出：木笼主角 → 法师举权杖 → 宝箱落地 → 雨丝飘落（约 1.9s，可跳过） */
+  function playIntro() {
+    closeIntro();
+    if (!root || !S) return;
+    var hero = (Store.profile() || {}).avatar || '🦊';
+    var mage = S.mon ? monIco(S.mon, S.mi) : '🐛';
+    var d = U.el('div', 'b-intro');
+    d.innerHTML =
+      '<div class="b-intro-rain"></div>' +
+      '<div class="b-intro-cap">第 ' + (S.level || 1) + ' 关 · ' + esc(el.mode.textContent || '') + '</div>' +
+      '<div class="b-intro-cage"><span>' + esc(hero) + '</span><i>🔒</i></div>' +
+      '<div class="b-intro-mage"><span>' + esc(mage) + '</span><i>🪄</i></div>' +
+      '<div class="b-intro-chest">🎁</div>' +
+      '<button class="b-intro-skip" id="bIntroSkip">跳过 ▶</button>';
+    root.appendChild(d);
+    introEl = d;
+    var finished = false;
+    var finish = function () { if (finished) return; finished = true; closeIntro(); };
+    U.on($('bIntroSkip'), 'click', function () { Sound.sfx('tap'); finish(); });
+    Sound.sfx('spawn');
+    later(finish, 1900);
   }
   function closeOverlay(o) { o.parentNode && o.parentNode.removeChild(o); }
   function overMsg(s) {
@@ -803,7 +1115,8 @@
   }
 
   function leave() {
-    S = null;
+    invalidate();
+    S = null; LOCK = false;
     try { Store.backupNow(); } catch (e) {}
     try { Voice.stopListen(); Voice.stopSpeak(); } catch (e) {}
     Sound.stopBgm && Sound.stopBgm();
@@ -814,14 +1127,16 @@
   function startLevel(subj, lv, opts) {
     var cfg = { subj: subj, level: lv, mode: 'quest', difficulty: Store.difficulty(subj, (opts && opts.mod) || null) };
     if (subj === 'math') cfg.mod = (opts && opts.mod) || defaultMathMod();
-    return open(cfg);
+    var r = open(cfg);
+    if (r) playIntro();
+    return r;
   }
   function defaultMathMod() {
     var m = Store.settings().modules || {};
     return (m.math && m.math.fun && !m.math.calc) ? 'fun' : 'calc';
   }
   function startPractice(cfg) { return open(cfg); }
-  function stop() { S = null; LOCK = false; stopVoiceSoon(); }
+  function stop() { invalidate(); S = null; LOCK = false; stopVoiceSoon(); }
   function running() { return !!S; }
   function state() { return S; }
 

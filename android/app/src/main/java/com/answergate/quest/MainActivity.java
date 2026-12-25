@@ -185,21 +185,21 @@ public class MainActivity extends Activity {
             try {
                 tts = new TextToSpeech(MainActivity.this, status -> {
                     if (status == TextToSpeech.SUCCESS) {
-                        ttsZhOk = tryVoice(Locale.SIMPLIFIED_CHINESE);
-                        ttsEnOk = tryVoice(Locale.US);
+                        ttsZhOk = tryVoice(Locale.SIMPLIFIED_CHINESE, Locale.CHINESE, Locale.forLanguageTag("zh-CN"));
+                        ttsEnOk = tryVoice(Locale.US, Locale.ENGLISH, Locale.UK);
                         tts.setOnUtteranceProgressListener(new UtteranceProgressListener() {
                             @Override
-                            public void onStart(String id) { jsVoice("onSpeak", "start", id); }
+                            public void onStart(String id) { jsVoice("onSpeak", "start", speakPayload(id, "")); }
 
                             @Override
-                            public void onDone(String id) { jsVoice("onSpeak", "done", id); }
+                            public void onDone(String id) { jsVoice("onSpeak", "done", speakPayload(id, "")); }
 
                             @Override
                             @Deprecated
-                            public void onError(String id) { jsVoice("onSpeak", "err", id); }
+                            public void onError(String id) { jsVoice("onSpeak", "err", speakPayload(id, "no_voice")); }
 
                             @Override
-                            public void onError(String id, int code) { jsVoice("onSpeak", "err", id); }
+                            public void onError(String id, int code) { jsVoice("onSpeak", "err", speakPayload(id, ttsErrName(code))); }
                         });
                         ttsReady = true;
                         ttsErr = "";
@@ -208,24 +208,46 @@ public class MainActivity extends Activity {
                         ttsErr = "设备未提供离线朗读引擎";
                         Log.w(TAG, "TTS init failed: " + status);
                     }
+                    /* 关键：异步初始化完成后主动通知前端重探能力，避免启动期 probe 过早导致朗读永久静音 */
+                    jsVoice("ready", ttsReady ? "ok" : "fail", "{\"err\":\"" + esc(ttsErr) + "\"}");
                 });
             } catch (Exception e) {
                 ttsErr = "朗读初始化失败";
                 Log.w(TAG, "TTS init exception: " + e.getMessage());
+                jsVoice("ready", "fail", "{\"err\":\"" + esc(ttsErr) + "\"}");
             }
         });
     }
 
-    /** 尝试设置语种，成功返回该 Locale，不支持返回 null（缺离线语音包时即为 null） */
-    private Locale tryVoice(Locale lo) {
-        if (tts == null) return null;
+    private static String ttsErrName(int code) {
+        if (code == TextToSpeech.ERROR_INVALID_REQUEST) return "bad_cfg";
+        if (code == TextToSpeech.ERROR_NOT_INSTALLED_YET) return "no_voice";
+        if (code == TextToSpeech.ERROR_SERVICE || code == TextToSpeech.ERROR_SYNTHESIS) return "no_engine";
+        return "no_voice";
+    }
+
+    private static String speakPayload(String id, String err) {
         try {
-            int r = tts.isLanguageAvailable(lo);
-            if (r == TextToSpeech.LANG_MISSING_DATA || r == TextToSpeech.LANG_NOT_SUPPORTED) return null;
-            return lo;
+            JSONObject o = new JSONObject();
+            o.put("id", id == null ? "" : id);
+            if (err != null && !err.isEmpty()) o.put("code", err);
+            return o.toString();
         } catch (Exception e) {
-            return null;
+            return "{}";
         }
+    }
+
+    /** 按优先级尝试多个语种变体，返回第一个可用 Locale（缺离线语音包时即为 null） */
+    private Locale tryVoice(Locale... candidates) {
+        if (tts == null) return null;
+        for (Locale lo : candidates) {
+            if (lo == null) continue;
+            try {
+                int r = tts.isLanguageAvailable(lo);
+                if (r != TextToSpeech.LANG_MISSING_DATA && r != TextToSpeech.LANG_NOT_SUPPORTED) return lo;
+            } catch (Exception ignored) { }
+        }
+        return null;
     }
 
     /* ==================== 离线语音识别 ==================== */
@@ -303,7 +325,10 @@ public class MainActivity extends Activity {
                     if (list != null && !list.isEmpty() && !list.get(0).equals(heard.toString())) {
                         heard.setLength(0);
                         heard.append(list.get(0));
-                        jsVoice("onListenState", "partial", "{\"text\":\"" + esc(list.get(0)) + "\"}");
+                        /* 经 JSONObject 序列化，识别文本含引号/反斜杠时不会破坏 JSON 解析 */
+                        JSONObject j = new JSONObject();
+                        try { j.put("text", list.get(0)); } catch (Exception ignored) { }
+                        jsVoice("onListenState", "partial", j.toString());
                     }
                 }
 
@@ -363,7 +388,8 @@ public class MainActivity extends Activity {
 
     private static String esc(String s) {
         if (s == null) return "";
-        return s.replace("\\", "\\\\").replace("'", "\\'").replace("\n", "\\n").replace("\r", "");
+        return s.replace("\\", "\\\\").replace("'", "\\'").replace("\"", "\\\"")
+                .replace("\n", "\\n").replace("\r", "");
     }
 
     /* ---------------- JS 桥 ---------------- */
@@ -486,7 +512,7 @@ public class MainActivity extends Activity {
             int[] loc = new int[2];
             web.getLocationOnScreen(loc);
             android.util.DisplayMetrics dm = getResources().getDisplayMetrics();
-            return "{\"version\":\"6.2.1\",\"android\":\"" + Build.VERSION.RELEASE + "\""
+            return "{\"version\":\"6.3.0\",\"android\":\"" + Build.VERSION.RELEASE + "\""
                     + ",\"offsetX\":" + loc[0] + ",\"offsetY\":" + loc[1]
                     + ",\"density\":" + dm.density + ",\"wpx\":" + dm.widthPixels + ",\"hpx\":" + dm.heightPixels + "}";
         }
@@ -496,6 +522,7 @@ public class MainActivity extends Activity {
         @JavascriptInterface
         public String saveBackup(String json) {
             if (json == null || json.length() < 8) return "{\"ok\":false,\"err\":\"empty\"}";
+            if (json.length() > 8 * 1024 * 1024) return "{\"ok\":false,\"err\":\"too_big\"}";
             String err = "";
             boolean ok = false;
             java.io.File[] dirs = { getExternalFilesDir(null), getFilesDir() };
@@ -506,12 +533,13 @@ public class MainActivity extends Activity {
                     if (!d.exists()) d.mkdirs();
                     java.io.File f = new java.io.File(d, i == 0 ? "answergate_save.json" : "save_internal.json");
                     java.io.File tmp = new java.io.File(d, f.getName() + ".tmp");
-                    java.io.FileOutputStream fo = new java.io.FileOutputStream(tmp);
-                    fo.write(json.getBytes("UTF-8"));
-                    fo.flush();
-                    fo.close();
-                    if (f.exists()) f.delete();
-                    ok = tmp.renameTo(f) || ok;
+                    try (java.io.FileOutputStream fo = new java.io.FileOutputStream(tmp)) {
+                        fo.write(json.getBytes("UTF-8"));
+                        fo.flush();
+                    }
+                    /* 先直接原子替换，只有失败才删旧档重试，避免删掉旧档后新档写失败导致存档丢失 */
+                    if (tmp.renameTo(f)) ok = true;
+                    else { if (f.exists()) f.delete(); ok = tmp.renameTo(f) || ok; }
                 } catch (Throwable t) { err = t.getClass().getSimpleName(); }
             }
             return "{\"ok\":" + ok + ",\"bytes\":" + json.length() + ",\"err\":\"" + esc(err) + "\"}";
@@ -524,12 +552,13 @@ public class MainActivity extends Activity {
                                   new java.io.File(getFilesDir(), "save_internal.json") };
             for (java.io.File f : fs) {
                 if (f == null || !f.exists()) continue;
-                try {
-                    java.io.FileInputStream in = new java.io.FileInputStream(f);
-                    byte[] buf = new byte[(int) f.length()];
-                    int n = in.read(buf);
-                    in.close();
-                    if (n > 0) return new String(buf, 0, n, "UTF-8");
+                try (java.io.FileInputStream in = new java.io.FileInputStream(f);
+                     java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream()) {
+                    byte[] buf = new byte[8192];
+                    int n;
+                    while ((n = in.read(buf)) > 0) out.write(buf, 0, n);
+                    byte[] all = out.toByteArray();
+                    if (all.length > 0) return new String(all, "UTF-8");
                 } catch (Throwable ignored) {}
             }
             return "";

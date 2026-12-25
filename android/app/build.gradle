@@ -22,8 +22,8 @@ android {
         applicationId 'com.answergate.quest'
         minSdk 24            // Android 7.0+，覆盖 WebView 现代内核
         targetSdk 34
-        versionCode 65
-        versionName '6.2.1'
+        versionCode 71
+        versionName '6.3.0'
         resourceConfigurations += ['zh-rCN']
     }
 
@@ -61,7 +61,7 @@ android {
     sourceSets {
         main {
             assets.srcDirs = ['src/main/assets', '../../game/www']
-            assets.exclude '**/.DS_Store'
+            assets.exclude '**/.DS_Store', 'js.bak.v4/**', '**/js.bak.v4/*'
         }
     }
 
@@ -71,7 +71,7 @@ android {
     }
 
     packagingOptions {
-        resources { excludes += ['META-INF/*.version', 'kotlin/**'] }
+        resources { excludes += ['META-INF/*.version', 'kotlin/**', 'assets/js.bak.v4/**'] }
     }
 
     androidResources {
@@ -83,4 +83,15 @@ dependencies {
     // WebViewAssetLoader：以 https://appassets.androidplatform.net 提供本地资源，
     // 让 localStorage（存档）与同源策略正常工作
     implementation 'androidx.webkit:webkit:1.11.0'
+}
+
+/* AGP 8.5 的 assets.exclude 对外部 srcDir（../../game/www）不生效，
+   合并后显式剔除 v4 遗留备份目录，避免打进 APK */
+tasks.configureEach { t ->
+    if (t.name == 'mergeDebugAssets' || t.name == 'mergeReleaseAssets') {
+        t.doLast {
+            def bak = new File(t.outputDir.asFile.get(), 'js.bak.v4')
+            if (bak.exists()) bak.deleteDir()
+        }
+    }
 }

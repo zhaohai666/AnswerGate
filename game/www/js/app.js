@@ -90,6 +90,10 @@
     if (booted) return; booted = true;
     try { Store.all(); } catch (e) { U.toast('存档读取异常，已重建'); }
     try { Voice.probe(); } catch (e) {}
+    /* TTS 引擎异步就绪：多次重探兜底，避免启动期一次探测过早导致朗读永久静音 */
+    [400, 1200, 2500].forEach(function (ms) {
+      setTimeout(function () { try { Voice.probe(); } catch (e) {} }, ms);
+    });
     /* WebView 自动播放策略：首次触摸时解锁 AudioContext，避免音效/BGM 静音 */
     var unlockOnce = function () {
       try { Sound.unlock(); } catch (e) {}

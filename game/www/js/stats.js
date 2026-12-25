@@ -36,8 +36,9 @@
       var n = 0, r = 0;
       Object.keys(d.types || {}).forEach(function (ty) {
         var t = QGEN.types[ty];
-        var isMath = k === 'math';
-        if (t ? (t.subj !== k) : !isMath) return;
+        /* 数学常规计算（calc_*）与 13 类趣味数学不在 QGEN.types 中，必须一并归入数学，否则正确率恒「未练」 */
+        var sub = t ? t.subj : (/^custom/.test(ty) ? 'custom' : 'math');
+        if (sub !== k) return;
         n += d.types[ty].n; r += d.types[ty].r;
       });
       var pct = n ? Math.round(r / n * 100) : 0;
