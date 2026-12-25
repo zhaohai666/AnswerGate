@@ -4,6 +4,8 @@
 #   ./scripts/run-emulator.sh              创建/启动 AVD
 #   ./scripts/run-emulator.sh --install    启动后自动等待开机并安装 APK
 #   ./scripts/run-emulator.sh --shot       安装并截图（联调用）
+#   ./scripts/run-emulator.sh --headless   无窗口跑回归（CI / 自动化）；默认弹窗口给人玩
+#   ./scripts/run-emulator.sh --release    装 release 包（默认装 debug）
 # =============================================================================
 set -uo pipefail
 cd "$(dirname "$0")/.."
@@ -17,7 +19,8 @@ EMU="$SDK/emulator/emulator"
 ADB="$SDK/platform-tools/adb"
 AVDM="$SDK/cmdline-tools/latest/bin/avdmanager"
 export PATH="$SDK/cmdline-tools/latest/bin:$PATH"
-APK="$(ls -t dist/apk/*-debug.apk 2>/dev/null | head -1 || true)"
+PK_KIND="debug"; case " $* " in *" --release "*) PK_KIND="release" ;; esac
+APK="$(ls -t dist/apk/*-${PK_KIND}.apk 2>/dev/null | head -1 || true)"
 
 do_install=0; do_shot=0
 for a in "$@"; do [ "$a" = "--install" ] && do_install=1; [ "$a" = "--shot" ] && { do_install=1; do_shot=1; }; done
@@ -47,9 +50,12 @@ else
   echo "==> 启动模拟器（首次冷启动约 1~2 分钟，gpu=${GPU_MODE} ${AUDIO}）"
   # 关键：-no-metrics + ANDROID_EMU_HEADLESS 避免模拟器崩溃后弹「发送崩溃报告」
   # 对话框把启动卡死（QEMU 主循环 0% CPU，adb devices 一直为空）。
-  WIN=""
-  case " $* " in *" --headless "*) WIN="-no-window" ;; esac
-  ANDROID_EMU_HEADLESS=true nohup "$EMU" -avd "$AVD_NAME" -gpu "$GPU_MODE" -accel on -no-boot-anim -no-metrics -memory 3072 $AUDIO $WIN >/tmp/agq_emulator.log 2>&1 &
+  # 默认弹「模拟器窗口」（给人玩）；--headless 才无窗口。
+  # 注意：崩溃弹窗坑与窗口无关，-no-metrics 必须保留。
+  HEADLESS=false; WIN=""
+  case " $* " in *" --headless "*) HEADLESS=true; WIN="-no-window" ;; esac
+  ANDROID_EMU_HEADLESS=$HEADLESS nohup "$EMU" -avd "$AVD_NAME" -gpu "$GPU_MODE" -accel on -no-boot-anim -no-metrics -memory 3072 $AUDIO $WIN >/tmp/agq_emulator.log 2>&1 &
+  echo "==> 窗口模式：HEADLESS=${HEADLESS} （无窗口请加 --headless）"
 fi
 
 if [ "$do_install" = "0" ]; then
