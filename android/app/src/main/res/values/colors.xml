@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="quest_bg">#14102E</color>
+    <color name="quest_bg_deep">#1B1440</color>
+    <color name="quest_nav">#14102E</color>
+    <color name="ic_launcher_background">#4A2CC0</color>
+</resources>

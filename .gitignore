@@ -19,3 +19,12 @@ src-tauri/gen/schemas/
 # IDE
 .idea/
 .vscode/
+
+# --- Android 打包工程（V4 闯关版）---
+android/local.properties
+android/.gradle/
+android/build/
+android/app/build/
+android/keystore/
+android/keystore.properties
+dist/apk/

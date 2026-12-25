@@ -1,0 +1,176 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+<meta name="theme-color" content="#1B1440" />
+<title>答案之门 · 智慧大闯关</title>
+<link rel="stylesheet" href="css/base.css" />
+<link rel="stylesheet" href="css/game.css" />
+</head>
+<body class="theme-home">
+<!-- 背景层：星空 + 云朵 + 地面，随学科换色 -->
+<div id="bg">
+  <div class="bg-sky"></div>
+  <div class="bg-stars" id="bgStars"></div>
+  <div class="bg-cloud c1"></div>
+  <div class="bg-cloud c2"></div>
+  <div class="bg-cloud c3"></div>
+  <div class="bg-hills"></div>
+</div>
+
+<!-- 顶部全局状态条：金币 / 奖励时长 / 静音 -->
+<header id="topbar">
+  <button class="chip" id="btnBack" aria-label="返回"><span class="ico">◀</span></button>
+  <div class="chip-list">
+    <div class="chip stat" id="chipCoins"><span class="ico">🪙</span><b id="coinNum">0</b></div>
+    <div class="chip stat" id="chipStars"><span class="ico">⭐</span><b id="starNum">0</b></div>
+    <div class="chip stat chip-time" id="chipTime" hidden><span class="ico">⏱</span><b id="timeNum">0′</b></div>
+  </div>
+  <button class="chip icon-btn" id="btnSound" aria-label="声音开关"><span class="ico" id="soundIco">🔊</span></button>
+</header>
+
+<main id="stage">
+  <!-- ========== 首页：四扇智慧之门（进入游戏前选学科） ========== -->
+  <section class="screen" id="screen-home">
+    <div class="brand">
+      <div class="brand-badge">AnswerGate</div>
+      <h1 class="brand-title">答案之门</h1>
+      <p class="brand-sub">智慧大闯关 · 选一扇门出发</p>
+    </div>
+    <div class="guide">
+      <img class="guide-fox" src="img/fox.webp" alt="小狐博士">
+      <div class="bubble" id="guideTip">我是小狐博士！答对题目，就能打开下一扇门 ✨</div>
+    </div>
+    <div class="doors" id="doors"></div>
+    <div class="home-foot">
+      <button class="ghost-btn" id="btnBadges">🏅 我的勋章</button>
+      <button class="ghost-btn" id="btnSettings">⚙️ 家长设置</button>
+    </div>
+  </section>
+
+  <!-- ========== 关卡地图 ========== -->
+  <section class="screen" id="screen-map">
+    <div class="map-head">
+      <div class="map-title" id="mapTitle">诗文书院</div>
+      <div class="map-bar"><i id="mapBarFill"></i></div>
+      <div class="map-meta"><span id="mapMeta">0 / 36 ⭐</span><span id="mapTip">答对全部题目可得 3 星</span></div>
+    </div>
+    <div class="map-scroll">
+      <div class="map-path" id="mapPath"></div>
+    </div>
+  </section>
+
+  <!-- ========== 答题 ========== -->
+  <section class="screen" id="screen-quiz">
+    <div class="hud">
+      <div class="hud-left">
+        <div class="lives" id="lives"></div>
+        <div class="qprog"><span id="qNow">1</span><small>/<span id="qTotal">6</span></small></div>
+      </div>
+      <div class="hud-mid">
+        <div class="combo" id="combo" hidden><b id="comboNum">2</b><span>COMBO</span></div>
+      </div>
+      <div class="hud-right">
+        <div class="score">✨ <b id="scoreNum">0</b></div>
+      </div>
+    </div>
+
+    <div class="timer-row">
+      <div class="ring" id="ring">
+        <svg viewBox="0 0 100 100">
+          <circle class="ring-bg" cx="50" cy="50" r="44"></circle>
+          <circle class="ring-fg" id="ringFg" cx="50" cy="50" r="44"></circle>
+        </svg>
+        <div class="ring-txt" id="ringTxt">20</div>
+      </div>
+      <div class="qtag" id="qTag">选择题</div>
+      <div class="qlevel" id="qLevel">第 1 关</div>
+    </div>
+
+    <div class="qcard" id="qcard">
+      <div class="qtext" id="qText">题目</div>
+      <div class="qvisual" id="qVisual" hidden></div>
+      <div class="answer-slot" id="answerSlot" hidden></div>
+    </div>
+
+    <div class="qarea" id="qarea"></div>
+
+    <div class="prop-row" id="propRow">
+      <button class="prop" data-prop="half"><span>✂️</span><small>去掉俩 <b>20</b></small></button>
+      <button class="prop" data-prop="time"><span>⏳</span><small>加15秒 <b>15</b></small></button>
+      <button class="prop" data-prop="shield"><span>🛡️</span><small>免错卡 <b>30</b></small></button>
+    </div>
+
+    <div class="pop-layer" id="popLayer"></div>
+  </section>
+
+  <!-- ========== 结算 ========== -->
+  <section class="screen" id="screen-result">
+    <div class="result-card">
+      <img class="result-fox" id="resultFox" src="img/fox.webp" alt="">
+      <div class="result-title" id="resultTitle">闯关成功！</div>
+      <div class="fox-line" id="foxLine"></div>
+      <div class="stars-row" id="resultStars">
+        <span class="rstar" data-i="1">★</span><span class="rstar" data-i="2">★</span><span class="rstar" data-i="3">★</span>
+      </div>
+      <div class="result-grid">
+        <div><small>得分</small><b id="rScore">0</b></div>
+        <div><small>答对</small><b id="rRight">0</b></div>
+        <div><small>最高连击</small><b id="rCombo">0</b></div>
+        <div><small>金币</small><b id="rCoin">0</b></div>
+      </div>
+      <div class="result-extra" id="resultExtra"></div>
+      <div class="result-btns">
+        <button class="btn small" id="btnRetry">再挑战</button>
+        <button class="btn small ghost" id="btnToMap">回地图</button>
+        <button class="btn primary" id="btnNext">下一关 ▶</button>
+      </div>
+    </div>
+    <div class="confetti-layer" id="confetti"></div>
+  </section>
+
+  <!-- ========== 家长设置 ========== -->
+  <section class="screen" id="screen-settings">
+    <div class="panel">
+      <h2>⚙️ 家长设置</h2>
+      <div id="pinGate">
+        <p class="hint">为避免小朋友自行修改，请先输入家长密码。</p>
+        <div class="pin-input" id="pinInput"><i></i><i></i><i></i><i></i></div>
+        <div class="keypad" id="pinKeypad"></div>
+        <p class="hint small" id="pinHint">初始密码 <b>2580</b>，进入后可修改</p>
+      </div>
+      <div id="settingsBody" class="settings-body"></div>
+    </div>
+  </section>
+
+  <!-- ========== 勋章 ========== -->
+  <section class="screen" id="screen-badges">
+    <div class="panel">
+      <h2>🏅 我的勋章墙</h2>
+      <div class="badge-grid" id="badgeGrid"></div>
+      <p class="hint" id="badgeSummary"></p>
+    </div>
+  </section>
+
+  <!-- ========== 过关动画层 ========== -->
+  <div id="overlay" hidden>
+    <div class="ov-card" id="ovCard"></div>
+  </div>
+</main>
+
+<!-- 题库与引擎 -->
+<script src="js/util.js"></script>
+<script src="js/audio.js"></script>
+<script src="js/store.js"></script>
+<script src="js/content.js"></script>
+<script src="js/bank_chinese.js"></script>
+<script src="js/bank_english.js"></script>
+<script src="js/bank_science.js"></script>
+<script src="js/mathgen.js"></script>
+<script src="js/quiz.js"></script>
+<script src="js/map.js"></script>
+<script src="js/settings.js"></script>
+<script src="js/app.js"></script>
+</body>
+</html>
