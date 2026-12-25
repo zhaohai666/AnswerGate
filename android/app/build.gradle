@@ -22,8 +22,8 @@ android {
         applicationId 'com.answergate.quest'
         minSdk 24            // Android 7.0+，覆盖 WebView 现代内核
         targetSdk 34
-        versionCode 50
-        versionName '5.0.0'
+        versionCode 60
+        versionName '6.0.0'
         resourceConfigurations += ['zh-rCN']
     }
 

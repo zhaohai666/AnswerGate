@@ -38,11 +38,18 @@ function send(method, params = {}, timeout = 25000) {
   });
 }
 async function connect() {
-  const pid = sh(['shell', 'pidof', PKG]).split(/\s+/)[0];
-  if (!pid) throw new Error('应用未运行');
-  sh(['forward', `tcp:${PORT}`, `localabstract:webview_devtools_remote_${pid}`]);
-  const list = await (await fetch(`http://127.0.0.1:${PORT}/json`)).json();
-  const page = list.filter((t) => t.type === 'page')[0];
+  let page = null;
+  for (let i = 0; i < 12 && !page; i++) {
+    try {
+      const pid = sh(['shell', 'pidof', PKG]).split(/\s+/)[0];
+      if (!pid) { sh(['shell', 'am', 'start', '-n', PKG + '/.MainActivity']); await sleep(3000); continue; }
+      sh(['forward', `tcp:${PORT}`, `localabstract:webview_devtools_remote_${pid}`]);
+      const list = await (await fetch(`http://127.0.0.1:${PORT}/json`)).json();
+      page = list.filter((t) => t.type === 'page')[0] || null;
+    } catch (_) { page = null; }
+    if (!page) await sleep(1500);
+  }
+  if (!page) throw new Error('CDP 端口迟迟不可用');
   ws = new WebSocket(page.webSocketDebuggerUrl);
   ws.onmessage = (e) => {
     let m; try { m = JSON.parse(e.data); } catch (_) { return; }
@@ -185,17 +192,39 @@ await S('4 进入战斗：HUD 不存在任何倒计时', async () => {
   return `确认页「${cf.slice(0, 40)}…」｜进度「${b.count}」模式「${b.mode}」题型 ${b.k}｜${b.tip}`;
 });
 
+/* v6 攻击是分阶段演出（命中约在点击后 320ms），瞬时采样容易漏帧，改用 MutationObserver 记录全程 */
+async function watchFx() {
+  await evl(`(function(){var F={hit:0,pop:[],spark:0,boom:0,shot:0,trail:0,atk:0,flash:0,quake:0,coins:0,combo:0,taunt:0,die:0};window.__fx=F;
+    function cls(el,cb){new MutationObserver(function(ms){ms.forEach(cb);}).observe(el,{attributes:true,attributeFilter:['class']});}
+    var mon=document.getElementById('bMon'),fx=document.getElementById('bFx'),hero=document.getElementById('bHero'),fl=document.getElementById('bFlash'),st=document.getElementById('bStage');
+    cls(mon,function(){if(mon.classList.contains('hit'))F.hit++;if(mon.classList.contains('taunt'))F.taunt++;if(mon.classList.contains('die'))F.die++;});
+    cls(hero,function(){if(hero.className.indexOf('atk')>=0)F.atk++;});
+    cls(fl,function(){if(fl.classList.contains('go'))F.flash++;});
+    cls(st,function(){if(st.className.indexOf('quake')>=0||st.className.indexOf('hot')>=0)F.quake++;});
+    new MutationObserver(function(ms){ms.forEach(function(m){[].slice.call(m.addedNodes).forEach(function(n){if(!n.classList)return;
+      if(n.classList.contains('b-pop'))F.pop.push((n.textContent||'').replace(/\\s+/g,''));
+      if(n.classList.contains('b-spark'))F.spark++;if(n.classList.contains('b-boom'))F.boom++;
+      if(n.classList.contains('b-shot'))F.shot++;if(n.classList.contains('b-trail'))F.trail++;
+      if(n.classList.contains('b-coin'))F.coins++;if(n.classList.contains('b-combo'))F.combo++;});});}).observe(fx,{childList:true,subtree:true});
+    return 1;})()`);
+}
+const readFx = () => evl('window.__fx');
+
 await S('5 答对 → 一次攻击 + 掉血 + 伤害飘字', async () => {
   await ensureBattle();
   const s0 = await evl(`({hp:Battle.state().hp,right:Battle.state().right,com:Battle.state().combo})`);
+  await watchFx();
   const how = await answerRight();
   const s1 = await evl(`({hp:Battle.state().hp,right:Battle.state().right,combo:Battle.state().combo,fx:document.querySelectorAll('#bFx .b-pop').length,judge:document.getElementById('bJudge').className,jtxt:document.getElementById('bJudge').textContent.replace(/\\s+/g,' ').trim(),hero:document.getElementById('bHero').className,bar:document.getElementById('bMonHp').style.width})`);
   must(s1.right === s0.right + 1, '答对未计数（' + how + '）');
   must(s1.hp === s0.hp - 1, `血量 ${s0.hp}→${s1.hp}`);
   must(/right/.test(s1.judge), '无攻击反馈：' + s1.judge);
-  must(s1.fx > 0, '无伤害飘字');
+  await sleep(1600);
+  const fx = await readFx();
+  must(fx.shot > 0, '答对后没有弹道');
+  must(fx.pop.some((t) => t.indexOf('-1') >= 0), '无伤害飘字：' + JSON.stringify(fx.pop));
   await shot('06-battle-attack');
-  return `${how}｜血 ${s0.hp}→${s1.hp}，飘字 ${s1.fx}，反馈「${s1.jtxt.slice(0, 26)}」，血条 ${s1.bar}`;
+  return `${how}｜血 ${s0.hp}→${s1.hp}，飘字 ${fx.pop.join('/') || s1.fx}，弹道 ${fx.shot} 拖尾 ${fx.trail} 爆星 ${fx.spark}，反馈「${s1.jtxt.slice(0, 26)}」，血条 ${s1.bar}`;
 });
 
 await S('6 答错 → 不攻击不结束 + 正确答案 + 收错题', async () => {
@@ -448,8 +477,80 @@ await S('20 性能：冷启动与出题耗时', async () => {
   return `冷启动 ${ms} ms｜生成 12 道口算 ${t.open} ms｜语文抽 1 题 p50 ${per.p50} ms / max ${per.max} ms`;
 });
 
-console.log('\n======== v5 模拟器验收（FRD 口径） ========');
+/* ---------- v6 新增步骤（横屏 / 动画 / 存档双备份） ---------- */
+await S('21 横屏视口与两栏战斗版式', async () => {
+  await evl('(function(){App.go("home");return 1})()'); await sleep(700);
+  const home = await evl('({w:innerWidth,h:innerHeight,on:(document.querySelector(".screen.on")||{}).id,app:Math.round(document.getElementById("app").getBoundingClientRect().height),screens:[].filter.call(document.querySelectorAll(".screen"),function(e){return e.classList.contains("on")}).length})');
+  must(home.w > home.h, '视口仍是竖屏：' + home.w + '×' + home.h);
+  must(home.on === 'screen-home' && home.screens === 1, '首页未独占屏幕：' + home.on + '/' + home.screens);
+  must(Math.abs(home.app - home.h) < 4, '首页高度未铺满：' + home.app + ' vs ' + home.h);
+  await evl('(function(){Battle.open({subj:"chinese",mode:"quest",level:1,grade:Store.grade()});return 1})()'); await evl('(function(){App.go("battle");return 1})()'); await sleep(1200);
+  const j = await evl('({w:innerWidth,h:innerHeight,stage:Math.round(document.getElementById("bStage").getBoundingClientRect().width),q:Math.round(document.querySelector(".b-q").getBoundingClientRect().width),decor:document.querySelectorAll("#bDecor i").length,clouds:document.querySelectorAll(".b-sc-cloud").length,hero:!!document.querySelector("#bHero .b-hero-img, #bHero .b-hero-emoji"),ground:!!document.querySelector(".b-sc-ground"),mon:!!document.querySelector("#bMonIco"),timer:[].slice.call(document.querySelectorAll(".b-top,.b-q,#bBody")).filter(function(e){return /倒计时|剩余.*秒/.test(e.textContent||"")}).length})');
+  await shot('30-battle-landscape');
+  await evl('(function(){Battle.leave();return 1})()'); await sleep(500);
+  must(Math.abs(j.stage - j.w * 0.41) < 100, '战斗屏未形成左右两栏：stage=' + j.stage + ' / w=' + j.w);
+  must(j.q > 0 && j.q > j.stage, '题面栏过窄：' + j.q);
+  must(j.decor >= 4 && j.clouds === 3, '场景层不足：decor=' + j.decor + ' clouds=' + j.clouds);
+  must(j.hero && j.ground && j.mon, '主角/草地/怪物形象缺失');
+  must(j.timer === 0, '战斗界面出现倒计时文案');
+  return `横屏 ${j.w}×${j.h}｜舞台 ${j.stage}px + 题面 ${j.q}px｜云朵 ${j.clouds} 装饰 ${j.decor}｜主角+草地+怪物 ✓｜计时文案 ${j.timer}`;
+});
+
+await S('22 攻击演出：弹道→命中→击退→伤害飘字', async () => {
+  await evl('(function(){App.go("home");return 1})()'); await sleep(500);
+  await evl('(function(){Battle.open({subj:"chinese",mode:"quest",level:1,grade:Store.grade()});return 1})()');
+  await evl('(function(){App.go("battle");return 1})()'); await sleep(1200);
+  const before = await evl('Battle.state().hp');
+  let right = await evl('(function(){var S=Battle.state(),q=S.qs[S.i];return q&&q.k==="c"?String(q.ans):""})()');
+  for (let k = 0; k < 6 && right === ''; k++) { await evl('(function(){Battle.next();return 1})()'); await sleep(800); right = await evl('(function(){var S=Battle.state(),q=S.qs[S.i];return q&&q.k==="c"?String(q.ans):""})()'); }
+  must(right !== '', '连续 7 题没有选择题，无法演攻击');
+  await watchFx();
+  for (let k = 0; k < 12; k++) {
+    await evl(`(function(){var o=document.querySelectorAll('#bBody .b-opt');if(o[${right}])o[${right}].click();return 1})()`);
+    await sleep(700);
+    if ((await readFx()).shot > 0) break;
+  }
+  await sleep(500);
+  const fx = await readFx();
+  await shot('31-battle-attack');
+  const after = await evl('Battle.state().hp');
+  await evl('(function(){if(window.__fx)window.__fx=null;Battle.leave();return 1})()'); await sleep(500);
+  must(fx.shot === 1 && fx.trail >= 3, `弹道/拖尾不足：shot=${fx.shot} trail=${fx.trail}`);
+  must(fx.atk >= 1, '主角未做冲刺动作');
+  must(fx.hit >= 1, '命中时怪物无 hit 受击类');
+  must(fx.spark >= 8 || fx.boom >= 1, `命中无爆星：spark=${fx.spark} boom=${fx.boom}`);
+  must(fx.flash >= 1, '命中白闪未触发');
+  must(fx.pop.some((t) => t.indexOf('-1') >= 0), '无伤害飘字：' + JSON.stringify(fx.pop));
+  must(after === before - 1, `血量未按答案变化：${before}→${after}`);
+  return `冲刺 ${fx.atk}｜弹道 ${fx.shot} + 拖尾 ${fx.trail}｜爆星 ${fx.spark} 冲击圈 ${fx.boom} 白闪 ${fx.flash}｜飘字 ${fx.pop.join('/')}｜血 ${before}→${after}`;
+});
+
+await S('23 存档双备份：原生文件落盘 + 导出文本', async () => {
+  await evl('(function(){App.go("home");return 1})()'); await sleep(400);
+  const st = await evl('Store.backupStatus()');
+  must(st.bridge, '原生备份桥未生效（bridge=false）');
+  must(st.at > 0, '尚未写出备份：' + JSON.stringify(st));
+  must((st.files || []).some((f) => f.exists && f.bytes > 100), '备份文件缺失或过小：' + JSON.stringify(st.files));
+  const txt = await evl('(function(){var t=Store.exportText();return t.slice(0,8)+"|"+t.length})()');
+  must(/^AGSAVE1:\|\d+$/.test(txt), '导出文本异常：' + txt);
+  const bak = await evl('Store.backupNow ? typeof Store.backupNow : "missing"');
+  must(bak === 'function', 'Store.backupNow 未暴露');
+  // 家长区「数据」分组的备份区块可见可用
+  await tap('#hHome .chip') || await evl('(function(){App.go("home");return 1})()'); await sleep(500);
+  await tap('#btnSettings'); await sleep(900);
+  if (await evl('!!document.getElementById("pinIn")')) { await type('#pinIn', '2580'); await tap('#pinOk'); await sleep(900); }
+  await click('数据', '#gTabs'); await sleep(700);
+  const ui = await evl('({info:(document.getElementById("bakInfo")||{}).textContent,btns:[].map.call(document.querySelectorAll("#gMain [id^=bak]"),function(b){return b.id}).join(","),ta:!!document.getElementById("bakTa")})');
+  await shot('32-settings-backup');
+  await evl('(function(){App.go("home");return 1})()'); await sleep(400);
+  must(/上次备份|还没有备份/.test(ui.info || ''), '备份状态未显示：' + (ui.info || '').slice(0, 40));
+  must(/bakNow/.test(ui.btns) && /bakRestore/.test(ui.btns) && /bakExport/.test(ui.btns) && /bakImport/.test(ui.btns), '备份按钮不全：' + ui.btns);
+  must(ui.ta, '缺少存档文本输入框');
+  return `备份时间 ${new Date(st.at).toLocaleTimeString('zh-CN')}｜${(st.files || []).map((f) => f.where + ' ' + (f.exists ? Math.round(f.bytes / 1024) + 'KB' : '无')).join(' + ')}｜导出文本 ${txt.split('|')[1]} 字符`;
+});
+
+console.log('\n======== v6 模拟器/真机验收（FRD 口径） ========');
 console.log(results.join('\n'));
 const bad = results.filter((r) => r.startsWith('❌')).length;
 console.log(`\n通过 ${results.length - bad} / ${results.length}${bad ? '，失败 ' + bad + ' 项 ⚠️' : '，全部通过 ✅'}`);
-process.exit(0);
+process.exit(bad ? 1 : 0);

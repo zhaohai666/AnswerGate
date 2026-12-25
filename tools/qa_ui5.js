@@ -352,6 +352,89 @@ await sleep(1000);
 ok(win.Store.mistakeCount() === misC + 1, '可靠识别且答错未收录错题本');
 win.Battle.stop();
 
+
+/* ================= v6：横屏游戏化 + 动画 + 存档双备份 ================= */
+const fsx = fs.readFileSync(path.join(root, 'game/www/css/v6.css'), 'utf8');
+const mani = fs.readFileSync(path.join(root, 'android/app/src/main/AndroidManifest.xml'), 'utf8');
+const gradle = fs.readFileSync(path.join(root, 'android/app/build.gradle'), 'utf8');
+const mainJava = fs.readFileSync(path.join(root, 'android/app/src/main/java/com/answergate/quest/MainActivity.java'), 'utf8');
+ok(/android:screenOrientation="sensorLandscape"/.test(mani), '清单未锁定横屏 sensorLandscape');
+ok(/versionCode 60/.test(gradle) && /versionName '6\.0\.0'/.test(gradle), '版本号未升到 60 / 6.0.0');
+ok(/@media \(orientation: landscape\)/.test(fsx), 'v6.css 缺横屏布局层');
+ok(/@media \(orientation: portrait\)/.test(fsx), 'v6.css 缺竖屏回退层');
+ok(/grid-template-columns: 41% 1fr/.test(fsx), '战斗屏横屏未做「左舞台 + 右题面」两栏');
+ok(/\.b-sc-ground/.test(fsx) && /\.b-sc-hill/.test(fsx) && /\.b-sc-cloud/.test(fsx), '缺少场景层样式（草地/山丘/云）');
+ok(/@keyframes heroLunge/.test(fsx) && /@keyframes monHit6/.test(fsx) && /@keyframes monDie6/.test(fsx), '缺少冲刺/受击/爆裂关键帧');
+ok(/@keyframes comboStamp/.test(fsx) && /@keyframes starDrop/.test(fsx) && /@keyframes quake/.test(fsx), '缺少连击印章/星星砸落/镜头震动');
+ok(/hideSystemUi/.test(mainJava) && /FLAG_KEEP_SCREEN_ON/.test(mainJava), '原生层未做沉浸全屏/常亮');
+ok(/public String saveBackup/.test(mainJava) && /public String loadBackup/.test(mainJava) && /public String backupInfo/.test(mainJava), '原生层缺少存档备份桥');
+ok(html.includes('css/v6.css'), 'index.html 未引入 v6.css');
+ok(!/^\s*#screen-(home|map)\s*\{[^}]*display:\s*flex/m.test(fsx.replace(/\/\*[\s\S]*?\*\//g, '')), 'v6.css 里未激活的屏幕被强制 display');
+
+/* 舞台结构 */
+win.Battle.open({ subj: 'chinese', mode: 'free', count: 8, grade: 6, difficulty: 2, pool: ['cn_syn'] });
+await waitQ();
+ok($('#bDecor') && $$('#bDecor i').length >= 4, '舞台装饰物未注入：' + ($$('#bDecor i').length));
+ok($('#bHero .b-hero-img, #bHero .b-hero-emoji'), '主角形象未渲染');
+ok($('#bHeroImg') ? $('#bHeroImg').getAttribute('src') === 'img/fox.webp' : true, '默认头像应使用内置小狐插画');
+ok($('#bMonIco') && $('#bMon .b-mon-ring') && $('#bMon .b-shield'), '怪物缺少受击环/盾牌元素');
+ok($('.b-sc-ground') && $('.b-sc-hill'), '舞台没有草地/山丘层');
+
+/* 答对：弹道 → 命中 → 击退 → 伤害飘字 */
+const v6_hp0 = win.Battle.state().hp;
+answer(true);
+await sleep(120);
+ok($$('.b-shot').length === 1, '答对后没有发出弹道');
+ok($$('.b-trail').length >= 3, '弹道缺少拖尾');
+await sleep(320);
+ok($('#bMon').classList.contains('hit'), '命中时怪物没有受击动画');
+ok($$('.b-spark').length >= 8 || $$('.b-boom').length, '命中缺少爆星粒子');
+ok($('#screen-battle').textContent.includes('-1'), '没有伤害飘字');
+await sleep(700);
+ok(win.Battle.state().hp === v6_hp0 - 1, '答对未按规则掉 1 点血');
+
+/* 连击 ≥3：印章 + 灼烧/震动类 */
+for (let i = 0; i < 3; i++) {
+  await sleep(500);
+  if (!curQ()) break;
+  answer(true);
+  await sleep(420);
+  if (win.Battle.state().combo >= 3) ok($$('.b-combo').length > 0 || $('#screen-battle').textContent.includes('×1.5'), '连击未出现强化特效/加成飘字');
+}
+await sleep(900);
+
+/* 答错：怪物举盾躲开、血量不变 */
+const v6_hp1 = win.Battle.state().hp, v6_misBefore = win.Store.mistakeCount();
+answer(false);
+await sleep(140);
+ok($('#bMon').classList.contains('taunt'), '答错没有「躲开了」举盾动画');
+ok($('#screen-battle').textContent.includes('躲开'), '答错没有躲开提示');
+await sleep(1000);
+ok(win.Battle.state().hp === v6_hp1, '答错居然扣了血（违反「答对才攻击」）');
+ok(win.Store.mistakeCount() === v6_misBefore + 1, '答错未收录错题本');
+win.Battle.stop();
+
+/* 结算星星渲染 */
+const v6_sr = win.document.createElement('div');
+v6_sr.innerHTML = (() => { win.Battle.open({ subj: 'chinese', mode: 'free', count: 1, grade: 6, difficulty: 1, pool: ['cn_syn'] }); return ''; })();
+await waitQ();
+answer(true);
+await sleep(1400);
+const v6_over = $$('.b-over').pop() || document;
+const v6_starN = Array.from(v6_over.querySelectorAll('.b-stars b')).length;
+ok(v6_starN === 3, '结算页星星未渲染成 3 颗：' + v6_starN);
+ok(Array.from(v6_over.querySelectorAll('.b-stars b.on')).length >= 1, '结算星星未点亮任何一颗');
+win.Battle.stop();
+
+/* 存档双备份 API */
+ok(['backupNow', 'restoreBackup', 'backupStatus', 'exportText', 'importText'].every(k => typeof win.Store[k] === 'function'), 'Store 缺少备份 API');
+const v6_recBefore = win.Store.records().length;
+const v6_txt = win.Store.exportText();
+ok(/^AGSAVE1:[A-Za-z0-9+/=]+$/.test(v6_txt), '导出存档文本格式不对：' + v6_txt.slice(0, 24));
+ok(win.Store.importText('乱七八糟').ok === false, '非法存档文本竟被接受');
+const v6_ri = win.Store.importText(v6_txt);
+ok(v6_ri.ok && win.Store.records().length === v6_recBefore, '存档文本往返导入失败');
+
 /* 汇总 */
 console.log('\n──────── v5 界面回归 ────────');
 console.log('通过项：' + pass);

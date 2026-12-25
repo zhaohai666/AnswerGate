@@ -27,6 +27,7 @@ import android.webkit.JavascriptInterface;
 import android.webkit.WebChromeClient;
 import android.webkit.WebResourceRequest;
 import android.webkit.WebResourceResponse;
+import android.view.View;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
@@ -72,15 +73,52 @@ public class MainActivity extends Activity {
     private volatile boolean recListening = false;
     private Runnable recCap;
 
+    /** 横屏沉浸：隐藏状态栏与导航栏（下拉/上滑短暂出现，自动回隐） */
+    private void hideSystemUi() {
+        try {
+            if (Build.VERSION.SDK_INT >= 30) {
+                android.view.WindowInsetsController c = getWindow().getInsetsController();
+                if (c != null) {
+                    c.hide(android.view.WindowInsets.Type.systemBars());
+                    c.setSystemBarsBehavior(
+                            android.view.WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE);
+                }
+            } else if (Build.VERSION.SDK_INT >= 19) {
+                getWindow().getDecorView().setSystemUiVisibility(
+                        View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY
+                        | View.SYSTEM_UI_FLAG_LAYOUT_STABLE
+                        | View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION
+                        | View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN
+                        | View.SYSTEM_UI_FLAG_HIDE_NAVIGATION
+                        | View.SYSTEM_UI_FLAG_FULLSCREEN);
+            }
+        } catch (Throwable ignored) {}
+    }
+
+    @Override
+    public void onWindowFocusChanged(boolean hasFocus) {
+        super.onWindowFocusChanged(hasFocus);
+        if (hasFocus) hideSystemUi();
+    }
+
     @SuppressLint("SetJavaScriptEnabled")
     @Override
     protected void onCreate(Bundle saved) {
         super.onCreate(saved);
 
         if (Build.VERSION.SDK_INT >= 21) {
-            getWindow().setStatusBarColor(Color.parseColor("#1B1440"));
-            getWindow().setNavigationBarColor(Color.parseColor("#14102E"));
+            getWindow().setStatusBarColor(Color.TRANSPARENT);
+            getWindow().setNavigationBarColor(Color.TRANSPARENT);
         }
+        // 游戏向：横屏 + 沉浸全屏（藏状态栏/导航栏），刘海屏允许铺满短边
+        getWindow().addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+        if (Build.VERSION.SDK_INT >= 28) {
+            try {
+                getWindow().getAttributes().layoutInDisplayCutoutMode =
+                        android.view.WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES;
+            } catch (Throwable ignored) {}
+        }
+        hideSystemUi();
 
         WebViewAssetLoader loader = new WebViewAssetLoader.Builder()
                 .addPathHandler("/assets/", new WebViewAssetLoader.AssetsPathHandler(this))
@@ -448,11 +486,74 @@ public class MainActivity extends Activity {
             int[] loc = new int[2];
             web.getLocationOnScreen(loc);
             android.util.DisplayMetrics dm = getResources().getDisplayMetrics();
-            return "{\"version\":\"5.0.0\",\"android\":\"" + Build.VERSION.RELEASE + "\""
+            return "{\"version\":\"6.0.0\",\"android\":\"" + Build.VERSION.RELEASE + "\""
                     + ",\"offsetX\":" + loc[0] + ",\"offsetY\":" + loc[1]
                     + ",\"density\":" + dm.density + ",\"wpx\":" + dm.widthPixels + ",\"hpx\":" + dm.heightPixels + "}";
         }
 
+
+        /** ---- 存档备份：localStorage 之外的第二份落盘副本（私有目录，卸载才清） ---- */
+        @JavascriptInterface
+        public String saveBackup(String json) {
+            if (json == null || json.length() < 8) return "{\"ok\":false,\"err\":\"empty\"}";
+            String err = "";
+            boolean ok = false;
+            java.io.File[] dirs = { getExternalFilesDir(null), getFilesDir() };
+            for (int i = 0; i < dirs.length; i++) {
+                java.io.File d = dirs[i];
+                if (d == null) continue;
+                try {
+                    if (!d.exists()) d.mkdirs();
+                    java.io.File f = new java.io.File(d, i == 0 ? "answergate_save.json" : "save_internal.json");
+                    java.io.File tmp = new java.io.File(d, f.getName() + ".tmp");
+                    java.io.FileOutputStream fo = new java.io.FileOutputStream(tmp);
+                    fo.write(json.getBytes("UTF-8"));
+                    fo.flush();
+                    fo.close();
+                    if (f.exists()) f.delete();
+                    ok = tmp.renameTo(f) || ok;
+                } catch (Throwable t) { err = t.getClass().getSimpleName(); }
+            }
+            return "{\"ok\":" + ok + ",\"bytes\":" + json.length() + ",\"err\":\"" + esc(err) + "\"}";
+        }
+
+        /** 读回最近一次备份（优先外部私有目录，其次内部） */
+        @JavascriptInterface
+        public String loadBackup() {
+            java.io.File[] fs = { new java.io.File(getExternalFilesDir(null), "answergate_save.json"),
+                                  new java.io.File(getFilesDir(), "save_internal.json") };
+            for (java.io.File f : fs) {
+                if (f == null || !f.exists()) continue;
+                try {
+                    java.io.FileInputStream in = new java.io.FileInputStream(f);
+                    byte[] buf = new byte[(int) f.length()];
+                    int n = in.read(buf);
+                    in.close();
+                    if (n > 0) return new String(buf, 0, n, "UTF-8");
+                } catch (Throwable ignored) {}
+            }
+            return "";
+        }
+
+        /** 备份文件状态（家长区展示：路径 + 时间 + 大小） */
+        @JavascriptInterface
+        public String backupInfo() {
+            java.io.File[] fs = { new java.io.File(getExternalFilesDir(null), "answergate_save.json"),
+                                  new java.io.File(getFilesDir(), "save_internal.json") };
+            StringBuilder sb = new StringBuilder("[");
+            for (int i = 0; i < fs.length; i++) {
+                java.io.File f = fs[i];
+                if (i > 0) sb.append(",");
+                boolean ex = f != null && f.exists();
+                sb.append("{\"where\":\"").append(i == 0 ? "external" : "internal").append("\"")
+                  .append(",\"exists\":").append(ex)
+                  .append(",\"bytes\":").append(ex ? f.length() : 0)
+                  .append(",\"mtime\":").append(ex ? f.lastModified() : 0)
+                  .append(",\"path\":\"").append(f == null ? "" : esc(f.getAbsolutePath())).append("\"}");
+            }
+            sb.append("]");
+            return sb.toString();
+        }
         @JavascriptInterface
         public void exit() {
             ui.post(MainActivity.this::finish);

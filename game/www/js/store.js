@@ -91,12 +91,19 @@
     return { pid: pid, prof: { id: pid, name: '闯关者', avatar: '🦊', grade: 3, created: Date.now() }, data: d, from: old };
   }
 
+  function br() { return global.GateBridge || null; }
+
   function load() {
     if (data) return data;
     var raw = null;
     try { raw = global.localStorage.getItem(KEY); } catch (e) { raw = null; }
     var parsed = null;
     if (raw) { try { parsed = JSON.parse(raw); } catch (e) { parsed = null; } }
+    /* localStorage 空/损坏 → 从原生文件备份恢复（覆盖安装、系统清理、WebView 数据被清都兜得住） */
+    if (!parsed) {
+      var fb = readBackupFile();
+      if (fb) { try { parsed = JSON.parse(fb); lastRestore = 'backup'; } catch (e) {} }
+    }
     data = merge(ROOT_DEFAULT, parsed || {});
     /* 首个档案：没有就建一个，或从 v4 迁移 */
     if (!Object.keys(data.profiles).length) {
@@ -116,12 +123,92 @@
     if (!data.data[data.cur]) data.data[data.cur] = newProfile();
     /* 每个档案的数据都按骨架补全（老档升级后缺字段也不会崩） */
     Object.keys(data.data).forEach(function (pid) { data.data[pid] = merge(PROFILE_DEFAULT, data.data[pid]); });
+    /* 由备份接档的情况：立刻回写 localStorage，避免同一份备份被反复读取 */
+    if (lastRestore === 'backup') { try { global.localStorage.setItem(KEY, JSON.stringify(data)); } catch (e) {} }
     return data;
   }
 
+  var bakTimer = null, lastRestore = '', lastBackupAt = 0;
+
   function save() {
-    try { global.localStorage.setItem(KEY, JSON.stringify(data)); }
-    catch (e) { /* 配额 / 隐私模式：内存态继续可用 */ }
+    var json;
+    try { json = JSON.stringify(data); } catch (e) { return; }
+    try { global.localStorage.setItem(KEY, json); }
+    catch (e) { /* 配额 / 隐私模式：内存态继续可用，仍尝试文件备份 */ }
+    /* 文件备份防抖 2s：不阻塞答题手感，退出/结算后一定落盘 */
+    if (bakTimer) clearTimeout(bakTimer);
+    bakTimer = setTimeout(function () { bakTimer = null; backupNow(); }, 2000);
+  }
+
+  function readBackupFile() {
+    var b = br();
+    if (!b || !b.loadBackup) return '';
+    try { return String(b.loadBackup() || ''); } catch (e) { return ''; }
+  }
+
+  /** 立即把整份存档写进应用私有文件（外部 + 内部各一份） */
+  function backupNow() {
+    var b = br();
+    if (!b || !b.saveBackup) return { ok: false, err: 'no-bridge' };
+    if (!data) load();
+    try {
+      var r = JSON.parse(b.saveBackup(JSON.stringify(data)) || '{}');
+      if (r && r.ok) { lastBackupAt = Date.now(); try { global.localStorage.setItem(KEY + '_bak_at', String(lastBackupAt)); } catch (e) {} }
+      return r;
+    } catch (e) { return { ok: false, err: String(e && e.message || e) }; }
+  }
+
+  /** 从文件备份恢复（返回是否成功） */
+  function restoreBackup() {
+    var fb = readBackupFile();
+    if (!fb) return { ok: false, err: 'no-backup-file' };
+    var parsed;
+    try { parsed = JSON.parse(fb); } catch (e) { return { ok: false, err: 'bad-json' }; }
+    if (!parsed || !parsed.profiles || !Object.keys(parsed.profiles).length) return { ok: false, err: 'empty-bank' };
+    data = merge(ROOT_DEFAULT, parsed);
+    try { global.localStorage.setItem(KEY, JSON.stringify(data)); } catch (e) {}
+    lastRestore = 'backup';
+    return { ok: true, profiles: Object.keys(data.profiles).length };
+  }
+
+  /* 便携文本：AGSAVE1: + base64（家长区导出/导入，换机也能接档） */
+  function b64e(str) {
+    var u = encodeURIComponent(str).replace(/%([0-9A-F]{2})/g, function (_, h) { return String.fromCharCode(parseInt(h, 16)); });
+    return global.btoa ? global.btoa(u) : '';
+  }
+  function b64d(b64) {
+    var u = global.atob ? global.atob(b64) : '';
+    return decodeURIComponent(u.split('').map(function (c) {
+      return '%' + ('00' + c.charCodeAt(0).toString(16)).slice(-2);
+    }).join(''));
+  }
+
+  /** 导出整份存档文本 */
+  function exportText() { load(); return 'AGSAVE1:' + b64e(JSON.stringify(data)); }
+
+  /** 导入存档文本（校验 JSON 与档案结构） */
+  function importText(txt) {
+    var t = String(txt || '').trim();
+    if (t.indexOf('AGSAVE1:') !== 0) return { ok: false, err: '前缀不对，应以 AGSAVE1: 开头' };
+    var body = t.replace(/^AGSAVE1:/, '').replace(/\s/g, '');
+    var json;
+    try { json = b64d(body); } catch (e) { return { ok: false, err: '不是有效的存档文本' }; }
+    var parsed;
+    try { parsed = JSON.parse(json); } catch (e) { return { ok: false, err: '存档内容损坏' }; }
+    if (!parsed || !parsed.profiles || !Object.keys(parsed.profiles).length) return { ok: false, err: '没有任何孩子档案，已拒绝' };
+    data = merge(ROOT_DEFAULT, parsed);
+    try { global.localStorage.setItem(KEY, JSON.stringify(data)); } catch (e) {}
+    backupNow();
+    return { ok: true, profiles: Object.keys(data.profiles).length };
+  }
+
+  function backupStatus() {
+    var b = br();
+    var files = [];
+    try { if (b && b.backupInfo) files = JSON.parse(b.backupInfo()) || []; } catch (e) {}
+    var at = 0;
+    try { at = Number(global.localStorage.getItem(KEY + '_bak_at') || 0) || 0; } catch (e) {}
+    return { bridge: !!(b && b.saveBackup), at: (lastBackupAt || at) || (files[0] && files[0].mtime) || 0, files: files, restored: lastRestore };
   }
 
   /** 当前档案的数据区 */
@@ -346,6 +433,12 @@
     },
     clearCustom: function () { load().custom = []; save(); }
   };
+
+  Store.backupNow = backupNow;
+  Store.restoreBackup = restoreBackup;
+  Store.backupStatus = backupStatus;
+  Store.exportText = exportText;
+  Store.importText = importText;
 
   global.Store = Store;
 })(window);

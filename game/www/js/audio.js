@@ -109,6 +109,10 @@
       case 'hit':    noise(0.12, 0.26); tone({ f: 180, f2: 90, d: 0.16, v: 0.2, type: 'square' }); break;
       case 'clear':  [392, 523.25, 659.25, 783.99, 1046.5].forEach(function (f, i) { tone({ f: f, at: i * 0.09, d: 0.3, v: 0.18, type: 'sine' }); }); break;
       case 'miss':   tone({ f: 330, f2: 262, d: 0.22, v: 0.16, type: 'sine' }); break;
+      case 'swing':  tone({ f: 240, f2: 1200, d: 0.14, v: 0.16, type: 'sine' }); noise(0.08, 0.12); break;
+      case 'boom':   noise(0.24, 0.34); tone({ f: 140, f2: 52, d: 0.28, v: 0.24, type: 'sawtooth' }); break;
+      case 'spawn':  tone({ f: 520, f2: 240, d: 0.2, v: 0.16, type: 'triangle' }); break;
+      case 'taunt':  tone({ f: 300, f2: 420, d: 0.16, v: 0.14, type: 'sine' }); break;
       case 'mic':    tone({ f: 700, f2: 1100, d: 0.12, v: 0.16, type: 'sine' }); break;
     }
   };

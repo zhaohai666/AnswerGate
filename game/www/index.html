@@ -5,9 +5,11 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
 <meta name="theme-color" content="#1B1440" />
 <title>答案之门 · 智慧大闯关</title>
+<meta name="screen-orientation" content="landscape" />
 <link rel="stylesheet" href="css/base.css" />
 <link rel="stylesheet" href="css/game.css" />
 <link rel="stylesheet" href="css/v5.css" />
+<link rel="stylesheet" href="css/v6.css" />
 </head>
 <body class="theme-home">
 
@@ -82,10 +84,11 @@
   if (window.GateBridge) return;
   window.GateBridge = {
     vibrate: function () {}, toast: function (m) { var t = document.getElementById('toast'); if (t) { t.textContent = m; t.hidden = false; } },
+    saveBackup: function (t) { return '{"ok":false,"err":"no-native"}'; }, loadBackup: function () { return ''; }, backupInfo: function () { return '[]'; },
     setKeepScreenOn: function () {}, copyText: function () {}, speak: function () { return 'no'; }, stopSpeak: function () {},
     voiceStatus: function () { return JSON.stringify({ tts: false, ttsZh: false, ttsEn: false, recognizer: false, hasMic: false, perm: 'denied', api: 0 }); },
     askMic: function () { return 'no'; }, listen: function () { return 'no'; }, stopListen: function () {},
-    appInfo: function () { return JSON.stringify({ version: '5.0.0-debug', api: 0, wpx: innerWidth, hpx: innerHeight, density: devicePixelRatio || 1, offsetX: 0, offsetY: 0 }); },
+    appInfo: function () { return JSON.stringify({ version: '6.0.0-debug', api: 0, wpx: innerWidth, hpx: innerHeight, density: devicePixelRatio || 1, offsetX: 0, offsetY: 0 }); },
     exit: function () {}
   };
 })();

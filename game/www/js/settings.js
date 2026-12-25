@@ -89,6 +89,15 @@
         '<div class="g-sec">家长密码</div>' +
         '<div class="g-btns"><input class="pf-in" id="pinNew" type="password" inputmode="numeric" maxlength="4" placeholder="新 4 位密码" style="max-width:120px"><button class="m-btn" id="pinSet">修改密码</button></div>' +
         '<div class="g-btns"><button class="m-btn" id="gProf">👧 切换 / 管理孩子</button></div>' +
+        '<div class="g-sec">存档备份（换机 / 重装不丢记录）</div>' +
+        '<div class="g-note" id="bakInfo">' + bakInfoHtml() + '</div>' +
+        '<div class="g-btns"><button class="m-btn" id="bakNow">💾 立即备份</button><button class="m-btn" id="bakRestore">♻️ 从备份恢复</button></div>' +
+        '<div class="g-btns"><button class="m-btn" id="bakExport">📤 导出存档文本</button><button class="m-btn" id="bakImport">📥 导入存档文本</button></div>' +
+        '<textarea class="g-ta" id="bakTa" rows="3" placeholder="导出后这里会出现一串 AGSAVE1: 开头的存档文本，复制到备忘录或发给自己；换机后把它粘回来再点「导入」"></textarea>' +
+        '<div class="g-imp" id="bakMsg"></div>' +
+        '<div class="g-note">备份写在本机应用私有目录（<code>Android/data/com.answergate.quest/files/answergate_save.json</code>），' +
+        '<b>覆盖安装、重启手机、杀进程都不会丢</b>；只有「卸载」或「设置里清除数据」才会清掉，' +
+        '那种情况可先「导出存档文本」留一份，或重装后用文件里的备份恢复。</div>' +
         '<div class="g-sec">危险操作</div>' +
         '<div class="g-btns"><button class="m-btn" id="gRestart">🔄 重新开局（不清记录）</button><button class="m-btn danger" id="gResetWipe">🧨 清空本档案全部数据</button></div>' +
         '<div class="g-note">「重新开局」只重置关卡进度与当前会话；历史记录和错题本仍保留，可在「数据」里单独清空。</div>' +
@@ -99,6 +108,18 @@
     if (tab === 'data') about();
   }
 
+  function bakInfoHtml() {
+    var st = { bridge: false, at: 0, files: [] };
+    try { st = Store.backupStatus() || st; } catch (e) {}
+    var t = st.at ? new Date(st.at).toLocaleString('zh-CN', { hour12: false }) : '尚未备份';
+    var f = (st.files || []).filter(function (x) { return x.exists; })
+      .map(function (x) { return x.where + ' ' + Math.round((x.bytes || 0) / 1024) + ' KB'; }).join(' · ');
+    return '上次备份：<b>' + t + '</b>' + (f ? '<br>本机文件：' + f : (st.bridge ? '<br>本机文件：还没有写出（答完一题就会自动写）' : '<br>当前环境无原生备份通道（网页预览态）'));
+  }
+  function refreshBak() {
+    var b = document.getElementById('bakInfo');
+    if (b) b.innerHTML = bakInfoHtml();
+  }
   function sw(k, label, note) {
     var st = Store.settings();
     var v = k.indexOf('mod_') === 0 ? !!(st.modules && st.modules.math && st.modules.math[k.slice(4)]) : !!st[k];
@@ -148,6 +169,28 @@
         } else Store.setSettings((function (o) { o[key] = v; return o; })({}));
         Sound.sfx('tap'); render();
       } else if (t.id === 'gProf') { App.go('profiles'); Profiles.show(); }
+      else if (t.id === 'bakNow') {
+        var r = Store.backupNow();
+        document.getElementById('bakMsg').textContent = r && r.ok ? ('已备份 ' + Math.round((r.bytes || 0) / 1024) + ' KB 到本机文件') : ('备份失败：' + ((r && r.err) || '未知'));
+        refreshBak();
+      }
+      else if (t.id === 'bakRestore') {
+        var rr = Store.restoreBackup();
+        document.getElementById('bakMsg').textContent = rr.ok ? ('已恢复 ' + rr.profiles + ' 个档案，正在重载…') : ('没有可用备份：' + (rr.err || ''));
+        if (rr.ok) setTimeout(function () { location.reload(); }, 700);
+      }
+      else if (t.id === 'bakExport') {
+        var tx = Store.exportText();
+        var ta = document.getElementById('bakTa'); if (ta) ta.value = tx;
+        try { GateBridge.copyText(tx); } catch (e) {}
+        document.getElementById('bakMsg').textContent = '已生成 ' + Math.round(tx.length / 1024) + ' KB 存档文本，可长按复制';
+      }
+      else if (t.id === 'bakImport') {
+        var v = (document.getElementById('bakTa') || {}).value || '';
+        var ri = Store.importText(v);
+        document.getElementById('bakMsg').textContent = ri.ok ? ('导入成功，' + ri.profiles + ' 个档案，正在重载…') : ('导入失败：' + ri.err);
+        if (ri.ok) setTimeout(function () { location.reload(); }, 700);
+      }
       else if (t.id === 'pinSet') {
         var nv = ((body.querySelector('#pinNew') || {}).value || '').trim();
         if (!/^\d{4}$/.test(nv)) { U.toast('请输入 4 位数字密码'); return; }

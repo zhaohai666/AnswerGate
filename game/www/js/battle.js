@@ -31,13 +31,22 @@
       '  <div class="b-who" id="bWho">🦊</div>' +
       '</div>' +
       '<div class="b-stage" id="bStage">' +
+      '  <div class="b-sc-sky"></div><div class="b-sc-sun"></div>' +
+      '  <div class="b-sc-cloud k1">☁️</div><div class="b-sc-cloud k2">☁️</div><div class="b-sc-cloud k3">⛅</div>' +
+      '  <div class="b-sc-hill"></div><div class="b-sc-ground"></div>' +
+      '  <div class="b-sc-decor" id="bDecor"></div>' +
+      '  <div class="b-hero" id="bHero">' +
+      '    <img class="b-hero-img" id="bHeroImg" src="img/fox.webp" alt="" />' +
+      '    <div class="b-hero-shadow"></div><div class="b-hero-name" id="bHeroName">小狐</div>' +
+      '  </div>' +
       '  <div class="b-mon" id="bMon">' +
       '    <div class="b-mon-name" id="bMonName">小怪兽</div>' +
       '    <div class="b-mon-hp"><i id="bMonHp"></i></div>' +
-      '    <div class="b-mon-body" id="bMonBody">👻</div>' +
+      '    <div class="b-mon-body"><span id="bMonIco">👻</span><span class="b-mon-ring"></span><span class="b-shield">🛡️</span></div>' +
+      '    <div class="b-mon-shadow"></div>' +
       '    <div class="b-mon-tip" id="bMonTip">答对一题就能攻击一次！</div>' +
       '  </div>' +
-      '  <div class="b-hero" id="bHero">🦊</div>' +
+      '  <div class="b-flash" id="bFlash"></div>' +
       '  <div class="b-fx" id="bFx"></div>' +
       '</div>' +
       '<div class="b-q">' +
@@ -51,9 +60,12 @@
   }
 
   function bind() {
+    el.stage = $('bStage');
     el.quit = $('bQuit'); el.count = $('bCount'); el.mode = $('bMode'); el.bar = $('bBar');
     el.who = $('bWho'); el.mon = $('bMon'); el.monName = $('bMonName'); el.monHp = $('bMonHp');
-    el.monBody = $('bMonBody'); el.monTip = $('bMonTip'); el.hero = $('bHero'); el.fx = $('bFx');
+    el.monIco = $('bMonIco'); el.monTip = $('bMonTip'); el.hero = $('bHero'); el.fx = $('bFx');
+    el.stage = $('bStage'); el.decor = $('bDecor'); el.flash = $('bFlash');
+    el.heroImg = $('bHeroImg'); el.heroName = $('bHeroName');
     el.tag = $('bTag'); el.stem = $('bStem'); el.tools = $('bTools'); el.body = $('bBody'); el.judge = $('bJudge');
     U.on(el.quit, 'click', function () { Sound.sfx('tap'); leave(); });
   }
@@ -87,7 +99,8 @@
     nextMonster(true);
     var p = Store.profile() || {};
     el.who.textContent = (p.avatar || '🦊') + ' ' + (p.name || '') + ' · ' + grade + '年级';
-    el.hero.textContent = p.avatar || '🦊';
+    paintHero(p);
+    paintScene();
     el.mode.textContent = mode === 'quest' ? CONTENT.levelName(subj, level) : ({ free: '自由练习', spec: '专项练习', redo: '错题重打' }[mode] || '练习');
     Sound.bgm && Sound.bgm('battle');
     render();
@@ -98,11 +111,19 @@
     S.mon = S.mons[S.mi];
     S.hp = S.mon ? S.mon.hp : 0;
     if (!S.hp) { S.mi = 0; S.mon = S.mons[0]; S.hp = S.mon.hp; }
-    el.monBody.textContent = S.mon.ico;
+    el.monIco.textContent = S.mon.ico;
+    el.mon.classList.remove('die');
     el.monName.textContent = S.mon.name;
+    el.monTip.textContent = S.mon.boss ? 'BOSS！多点几下定能打过！' : '答对一题就能攻击一次！';
     el.mon.classList.toggle('boss', !!S.mon.boss);
     paintHp();
-    if (!first) pop(S.mon.ico + ' ' + S.mon.name + ' 出现！', 0, -60, '#FF9F2E');
+    if (!first) {
+      el.mon.classList.remove('b-mon-spawn'); void el.mon.offsetWidth;
+      el.mon.classList.add('b-mon-spawn');
+      Sound.sfx(S.mon.boss ? 'boss' : 'spawn');
+      pop(S.mon.ico + ' ' + S.mon.name + ' 出现！', 0, -60, '#FF9F2E');
+      if (S.mon.boss && el.stage) { el.stage.classList.add('bossin'); setTimeout(function () { el.stage.classList.remove('bossin'); }, 700); }
+    }
   }
 
   function paintHp() {
@@ -113,7 +134,108 @@
     el.bar.style.width = (S.i / S.target * 100) + '%';
   }
 
-  /* ---------------- 单题渲染 ---------------- */
+  /* ---------------- 舞台美术（参考趣味算数：远景 + 草地 + 主角 + 怪兽） ---------------- */
+  var SCENES = [
+    { cls: '', decor: ['🌳', '🌼', '🍄', '🐇', '🦋', '🌷'] },        // 白天草地
+    { cls: 'snow', decor: ['⛄', '🌨️', '❄️', '🦌', '🏔️', '🧊'] },   // 雪原
+    { cls: 'night', decor: ['🌙', '⭐', '🦉', '🌲', '✨', '🏮'] },   // 星夜
+    { cls: 'lava', decor: ['🌋', '🔥', '🪨', '🦖', '💥', '🧨'] }    // 火山（BOSS）
+  ];
+  var SUB_DECOR = { chinese: '📜', math: '🧮', english: '🔤', general: '🔭', custom: '📝' };
+
+  /** 场景主题：关卡越靠后越「难缠」，第 10 关固定火山 BOSS 场 */
+  function paintScene() {
+    if (!el.stage) return;
+    var lv = S.level || 0, sc;
+    if (S.mode !== 'quest') sc = SCENES[0];
+    else if (lv >= 10 || (S.mon && S.mon.boss)) sc = SCENES[3];
+    else if (lv >= 8) sc = SCENES[2];
+    else if (lv >= 5) sc = SCENES[1];
+    else sc = SCENES[0];
+    el.stage.classList.remove('snow', 'night', 'lava');
+    if (sc.cls) el.stage.classList.add(sc.cls);
+    var html = '';
+    var picks = sc.decor.slice(0, 5).concat([SUB_DECOR[S.subj] || '⭐']);
+    for (var i = 0; i < picks.length; i++) {
+      var left = 4 + i * (92 / picks.length) + (i % 2 ? 3 : 0);
+      var bottom = 14 + (i % 3) * 5;
+      var size = 18 + (i % 3) * 5;
+      html += '<i style="left:' + left.toFixed(1) + '%;bottom:' + bottom + '%;font-size:' + size +
+        'px;animation-delay:' + (i * 0.35).toFixed(2) + 's">' + picks[i] + '</i>';
+    }
+    if (sc.cls === 'night' || sc.cls === 'lava') {
+      for (var k = 0; k < 10; k++) html += '<i class="tw" style="left:' + (5 + k * 9) + '%;top:' + (6 + (k % 4) * 9) + '%;font-size:11px">✨</i>';
+    }
+    if (el.decor) el.decor.innerHTML = html;
+    var t = el.stage.querySelector('.b-sc-cloud.k3');
+    if (t) t.textContent = sc.cls === 'night' ? '🌕' : (sc.cls === 'snow' ? '🌨️' : '⛅');
+  }
+
+  /** 主角形象：默认用内置小狐插画，选了其它头像时用 emoji */
+  function paintHero(p) {
+    var av = p.avatar || '🦊';
+    if (el.heroName) el.heroName.textContent = p.name || '小狐';
+    if (!el.hero) return;
+    if (av === '🦊') {
+      el.hero.innerHTML = '<img class="b-hero-img" id="bHeroImg" src="img/fox.webp" alt="" />' +
+        '<div class="b-hero-shadow"></div><div class="b-hero-name">' + esc(p.name || '小狐') + '</div>';
+    } else {
+      el.hero.innerHTML = '<span class="b-hero-emoji">' + av + '</span>' +
+        '<div class="b-hero-shadow"></div><div class="b-hero-name">' + esc(p.name || '') + '</div>';
+    }
+    el.heroImg = el.hero.querySelector('.b-hero-img');
+    if (el.heroImg) el.heroImg.onerror = function () {
+      var e = U.el('span', 'b-hero-emoji', '🦊');
+      el.heroImg.parentNode.replaceChild(e, el.heroImg);
+      el.heroImg = null;
+    };
+  }
+
+  /* ---------------- 攻击演出：冲刺 → 弹道 → 命中爆星 → 击退 → 掉币 ---------------- */
+  function rectIn(el2, base) {
+    var a = el2.getBoundingClientRect(), b = base.getBoundingClientRect();
+    return { x: a.left - b.left + a.width / 2, y: a.top - b.top + a.height / 2, w: a.width, h: a.height };
+  }
+  function fly(node, dx, dy, dur, ease) {
+    node.style.transition = 'transform ' + dur + 'ms ' + (ease || 'cubic-bezier(.25,.9,.4,1)') + ', opacity ' + dur + 'ms';
+    requestAnimationFrame(function () {
+      requestAnimationFrame(function () { node.style.transform = 'translate(' + dx + 'px,' + dy + 'px)'; });
+    });
+  }
+  function fxNode(cls, txt, x, y) {
+    var n = U.el('span', cls, txt || '');
+    n.style.left = x + 'px'; n.style.top = y + 'px';
+    el.fx.appendChild(n);
+    return n;
+  }
+  function burst(x, y, n, colors) {
+    for (var i = 0; i < n; i++) {
+      var sp = fxNode('b-spark', '', x, y);
+      var col = (colors || ['#FFD166', '#FFF3B0', '#FF9F2E', '#6FE3FF'])[i % 4];
+      sp.style.background = col;
+      var a = (360 / n) * i + Math.random() * 22, d = 26 + Math.random() * 30;
+      fly(sp, Math.cos(a * Math.PI / 180) * d, Math.sin(a * Math.PI / 180) * d, 320 + i * 12, 'ease-out');
+      sp.style.opacity = '0';
+      setTimeout(function (e) { return function () { e.parentNode && e.parentNode.removeChild(e); }; }(sp), 520);
+    }
+    var boom = fxNode('b-boom', '', x, y);
+    boom.style.transition = 'transform .34s ease-out, opacity .34s ease-out';
+    requestAnimationFrame(function () { requestAnimationFrame(function () { boom.style.transform = 'scale(2.6)'; boom.style.opacity = '0'; }); });
+    setTimeout(function () { boom.parentNode && boom.parentNode.removeChild(boom); }, 460);
+  }
+  function coinsFly(x, y, n) {
+    var hud = el.coinsTarget || (el.who || el.hudRef);
+    var tx = hud ? (hud.getBoundingClientRect().left - el.stage.getBoundingClientRect().left + 20) : 40;
+    var ty = hud ? (hud.getBoundingClientRect().top - el.stage.getBoundingClientRect().top) : -40;
+    for (var i = 0; i < n; i++) {
+      var c = fxNode('b-coin', '🪙', x + (Math.random() * 24 - 12), y + (Math.random() * 16 - 8));
+      fly(c, tx - x, ty - y, 620 + i * 60, 'cubic-bezier(.2,.7,.3,1)');
+      c.style.opacity = '0';
+      setTimeout(function (e) { return function () { e.parentNode && e.parentNode.removeChild(e); }; }(c), 900);
+    }
+  }
+
+    /* ---------------- 单题渲染 ---------------- */
   function render() {
     LOCK = false; sysFail = 0;
     el.judge.hidden = true;
@@ -341,7 +463,7 @@
       if (btn) btn.classList.add('good');
       attack(q);
       banner('right', pickYes(), q);
-      Sound.sfx('right'); Sound.sfx('hit');
+      Sound.sfx('right');
       if (Store.settings().shake && U.vibrate) U.vibrate(S.combo >= 3 ? [10, 24, 10] : [16]);
       Store.addAnswer(true, q);
       if (q.__redo) Store.onRedo(q.id, true);
@@ -350,6 +472,7 @@
     } else {
       S.wrong++; S.combo = 0;
       if (btn) btn.classList.add('bad');
+      dodge();
       banner('wrong', q.hint || '差一点点～', q);
       Sound.sfx('wrong');
       Store.addAnswer(false, q);
@@ -371,16 +494,73 @@
 
   function stopVoiceSoon() { try { Voice.stopListen(); Voice.stopSpeak(); } catch (e) {} }
 
+  /** 一次攻击演出（总时长压在 820ms 锁定窗口内）：
+      0ms 冲刺 → 60ms 弹道出发 → 320ms 命中（爆星/击退/白闪/伤害飘字/连击印章）
+      → 560ms 怪物爆裂掉币 */
   function attack(q) {
-    var dmg = 1 + (S.combo >= 3 ? 0.5 : 0);
+    var crit = S.combo >= 3;
+    var dmg = 1 + (crit ? 0.5 : 0);
     S.hp = Math.max(0, S.hp - 1);
+    var hero = el.hero.querySelector('.b-hero-img, .b-hero-emoji') || el.hero;
+    var from = rectIn(hero, el.stage), to = rectIn(el.monIco, el.stage);
+
     el.hero.classList.add('atk');
-    el.mon.classList.add('hit');
-    setTimeout(function () { el.hero.classList.remove('atk'); el.mon.classList.remove('hit'); }, 520);
-    pop('-' + (dmg % 1 ? dmg.toFixed(1) : dmg) + (S.combo >= 3 ? ' ×1.5' : ''), 0, 0, S.combo >= 3 ? '#FF9F2E' : '#FF5F7E');
-    if (S.combo >= 3) pop(S.combo + ' 连击！', 0, -46, '#2FC98A');
-    paintHp();
-    if (S.hp <= 0) { Store.addMonsters(1); setTimeout(function () { el.mon.classList.add('die'); }, 260); }
+    Sound.sfx('swing');
+
+    /* 弹道 + 拖尾 */
+    var shot = fxNode('b-shot', crit ? '🔥' : ((S.mon && S.mon.boss) ? '⚡' : '⭐'), from.x + 6, from.y - 16);
+    fly(shot, to.x - from.x, to.y - from.y + 8, 260, 'cubic-bezier(.2,.55,.5,1)');
+    shot.style.opacity = '0';
+    for (var i = 0; i < 4; i++) {
+      var tr = fxNode('b-trail', '', from.x + 6, from.y - 16);
+      tr.style.opacity = String(0.5 - i * 0.08);
+      fly(tr, (to.x - from.x) * (0.55 + i * 0.1), (to.y - from.y) * (0.55 + i * 0.1), 200 + i * 30, 'ease-out');
+      tr.style.opacity = '0';
+      (function (e) { setTimeout(function () { e.parentNode && e.parentNode.removeChild(e); }, 420); })(tr);
+    }
+    setTimeout(function () { shot.parentNode && shot.parentNode.removeChild(shot); }, 520);
+
+    /* 命中 */
+    setTimeout(function () {
+      el.mon.classList.add('hit');
+      if (el.flash) { el.flash.classList.add('go'); setTimeout(function () { el.flash.classList.remove('go'); }, 300); }
+      burst(to.x, to.y, crit ? 14 : 9);
+      Sound.sfx('hit');
+      if (crit) { Sound.sfx('combo'); comboStamp(); }
+      if (S.combo >= 4 && el.stage) {
+        el.stage.classList.add('hot', 'quake');
+        setTimeout(function () { el.stage.classList.remove('hot', 'quake'); }, 1200);
+      }
+      pop('-' + (dmg % 1 ? dmg.toFixed(1) : dmg) + (crit ? ' ×1.5' : ''), 0, 0, crit ? '#FF9F2E' : '#FF5F7E');
+      paintHp();
+      setTimeout(function () { el.hero.classList.remove('atk'); el.mon.classList.remove('hit'); }, 480);
+
+      /* 击杀：旋转爆裂 + 金币飞向 HUD */
+      if (S.hp <= 0) {
+        Store.addMonsters(1);
+        el.mon.classList.add('die');
+        Sound.sfx('boom');
+        burst(to.x, to.y, 16, ['#FFD166', '#5BE0A8', '#6FE3FF', '#FF9F2E']);
+        coinsFly(to.x, to.y, crit ? 6 : 4);
+        pop(S.mon.ico + ' 被打跑啦！', 0, -40, '#5BE0A8');
+      }
+    }, 320);
+  }
+
+  /** 连击印章（趣味算数式的「COMBO ×N」砸屏） */
+  function comboStamp() {
+    var n = U.el('div', 'b-combo', '💥 ' + S.combo + ' 连击 ×' + (S.combo >= 6 ? '3' : '1.5'));
+    el.fx.appendChild(n);
+    setTimeout(function () { n.parentNode && n.parentNode.removeChild(n); }, 950);
+  }
+
+  /** 答错：怪物举盾躲开（不扣血、不结束、不刺耳） */
+  function dodge() {
+    el.mon.classList.add('taunt');
+    Sound.sfx('taunt');
+    var to = rectIn(el.monIco, el.stage);
+    pop('躲开了～', (to.x / Math.max(1, el.stage.clientWidth) - 0.5) * 120, -18, '#FFC46B');
+    setTimeout(function () { el.mon.classList.remove('taunt'); }, 640);
   }
 
   function pop(txt, dx, dy, color) {
@@ -434,6 +614,7 @@
       sec: secs, n: S.right + S.wrong, right: S.right, rate: Math.round(rate * 100), combo: S.best, stars: stars
     };
     Store.addRecord(rec);
+    try { Store.backupNow(); } catch (e) {}
     var coins = S.coins + stars * 6 + (perfect ? 20 : 0);
     Store.addCoins(coins);
     var gainMin = 0;
@@ -444,25 +625,33 @@
       Store.recordResult(S.subj, S.level, stars, S.right, perfect);
     }
     Sound.sfx(stars >= 3 ? 'win' : 'clear');
+    if (el.hero) { el.hero.classList.add('cheer'); setTimeout(function () { el.hero.classList.remove('cheer'); }, 900); }
     if (Store.settings().shake && U.vibrate) U.vibrate([12, 40, 12]);
     showResult(stars, coins, gainMin, secs, perfect);
   }
 
+  function starRow(n) {
+    var h = '';
+    for (var i = 0; i < 3; i++) h += '<b class="' + (i < n ? 'on' : 'off') + '">' + (i < n ? '⭐' : '☆') + '</b>';
+    return h;
+  }
   function showResult(stars, coins, mins, secs, perfect) {
-    var o = U.el('div', 'b-over');
+    var oldO = document.querySelector('#screen-battle .b-over') || document.querySelector('.b-over');
+    if (oldO && oldO.parentNode) oldO.parentNode.removeChild(oldO);
+    var o = U.el('div', 'b-over in');
     var canNext = S.mode === 'quest' && S.level < CONTENT.levelCount() && Store.isUnlocked(S.subj, S.level + 1);
     var isQuest = S.mode === 'quest';
     o.innerHTML =
       '<div class="b-over-card">' +
       '  <div class="b-over-title">' + (isQuest ? (perfect ? '🌟 全部答对！' : '🎉 通关成功！') : (perfect ? '🌟 全部答对，错题清空！' : '👍 练习完成！')) + '</div>' +
-      '  <div class="b-stars">' + U.paintStars(stars) + '</div>' +
+      '  <div class="b-stars">' + starRow(stars) + '</div>' +
       '  <div class="b-over-grid">' +
       '    <div><b>' + S.target + '</b><span>本题量</span></div>' +
       '    <div><b>' + S.right + '</b><span>答对</span></div>' +
       '    <div><b>' + (S.right + S.wrong ? Math.round(S.right / (S.right + S.wrong) * 100) : 0) + '%</b><span>正确率</span></div>' +
       '    <div><b>' + S.best + '</b><span>最高连击</span></div>' +
       '    <div><b>' + U.fmtMin(secs / 60) + '</b><span>用时</span></div>' +
-      '    <div><b>+' + coins + '</b><span>金币' + (mins ? ' · +' + mins + '分钟' : '') + '</span></div>' +
+      '    <div><b>+' + coins + '</b><span>金币' + (mins ? ' · +' + mins + '′' : '') + '</span></div>' +
       '  </div>' +
       '  <div class="b-over-msg">' + overMsg(stars) + '</div>' +
       '  <div class="b-over-btns">' +
@@ -523,6 +712,7 @@
 
   function leave() {
     S = null;
+    try { Store.backupNow(); } catch (e) {}
     try { Voice.stopListen(); Voice.stopSpeak(); } catch (e) {}
     Sound.stopBgm && Sound.stopBgm();
     App.go('map');
