@@ -79,7 +79,7 @@
 ## 4. 版本与打包
 
 - `versionCode 60` / `versionName '6.0.0'`，`minSdk 24`，`targetSdk 34`；权限仍只有 `RECORD_AUDIO` + `VIBRATE`（**无 INTERNET**，断网可玩是硬约束）；
-- 出包：`./scripts/build-apk.sh` → `dist/apk/AnswerGate-Quest-v6.0.0-release.apk`（**1,401,196 B ≈ 1.34 MB**）与 `-debug.apk`（1.5 MB）；
+- 出包：`./scripts/build-apk.sh` → `dist/apk/AnswerGate-Quest-v6.0.0-release.apk`（**1,401,192 B ≈ 1.34 MB**）与 `-debug.apk`（1.5 MB）；
 - release/debug 签名不同，互相换装要 `adb uninstall`；v5→v6 同为 release 签名可直接 `adb install -r` 保数据；
 - 部署到之前那台模拟器（窗口模式）：`node tools/device5.js --out docs/screenshots6`（脚本现在会在应用没在前台时自动拉起）。
 
