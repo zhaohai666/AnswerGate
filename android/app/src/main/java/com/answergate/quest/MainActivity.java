@@ -1,10 +1,13 @@
 package com.answergate.quest;
 
+import android.Manifest;
 import android.annotation.SuppressLint;
 import android.app.Activity;
 import android.content.ClipData;
 import android.content.ClipboardManager;
 import android.content.Context;
+import android.content.Intent;
+import android.content.pm.PackageManager;
 import android.graphics.Color;
 import android.os.Build;
 import android.os.Bundle;
@@ -12,6 +15,11 @@ import android.os.Handler;
 import android.os.Looper;
 import android.os.VibrationEffect;
 import android.os.Vibrator;
+import android.speech.RecognitionListener;
+import android.speech.RecognizerIntent;
+import android.speech.SpeechRecognizer;
+import android.speech.tts.TextToSpeech;
+import android.speech.tts.UtteranceProgressListener;
 import android.util.Log;
 import android.view.KeyEvent;
 import android.view.WindowManager;
@@ -27,24 +35,42 @@ import android.widget.Toast;
 import androidx.webkit.WebViewAssetLoader;
 
 import org.json.JSONArray;
+import org.json.JSONObject;
+
+import java.util.ArrayList;
+import java.util.Locale;
 
 /**
- * 答案之门 · 智慧大闯关 —— 原生外壳
+ * 答案之门 · 闯关小学霸 —— 原生外壳（v5）
  *
  * 设计要点：
- * 1. 全部玩法/题库在前端（assets/ 下的 game/www），离线运行，不联网；
- * 2. 用 WebViewAssetLoader 以 https 域提供本地资源，保证 localStorage 存档稳定可用；
- * 3. 仅暴露极小 JS 桥（震动 / 吐司 / 常亮 / 复制 / 退出），无危险权限；
- * 4. 返回键交给 H5 判断：还能返回上一屏就返回，主菜单再按两次才退出。
+ * 1. 玩法/题库全在前端 assets/，完全离线（清单里不申请 INTERNET 权限）；
+ * 2. WebViewAssetLoader 以 https 域提供本地资源，保证 localStorage 存档稳定；
+ * 3. JS 桥：震动 / 吐司 / 常亮 / 复制 / 退出 / 朗读(TTS) / 离线语音识别(SpeechRecognizer)；
+ * 4. 语音仅在本机即时评测，不上传、不留存；识别不可用时前端自动降级为
+ *    「示范跟读 + 自评 / 家长确认」，不把设备限制算作孩子答错；
+ * 5. 返回键交给 H5 判断，主菜单连按两次才退出。
  */
 public class MainActivity extends Activity {
 
     private static final String TAG = "AnswerGateQuest";
     private static final String START_URL = "https://appassets.androidplatform.net/assets/index.html";
+    private static final int REQ_MIC = 4101;
+    /** 一次聆听的最长等待：超过即按「系统没听清」处理，不判孩子答错 */
+    private static final long LISTEN_CAP_MS = 9000L;
 
     private WebView web;
     private final Handler ui = new Handler(Looper.getMainLooper());
     private long lastBackAt = 0L;
+
+    private TextToSpeech tts;
+    private volatile boolean ttsReady = false;
+    private volatile String ttsErr = "未初始化";
+    private volatile Locale ttsZhOk = null, ttsEnOk = null;
+
+    private SpeechRecognizer rec;
+    private volatile boolean recListening = false;
+    private Runnable recCap;
 
     @SuppressLint("SetJavaScriptEnabled")
     @Override
@@ -61,14 +87,13 @@ public class MainActivity extends Activity {
                 .build();
 
         web = new WebView(this);
-        // 仅 debug 包开启 DevTools，便于 Chrome inspect / adb forward 真机排查
         if ((getApplicationInfo().flags & android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0) {
             WebView.setWebContentsDebuggingEnabled(true);
         }
         WebSettings s = web.getSettings();
         s.setJavaScriptEnabled(true);
-        s.setDomStorageEnabled(true);              // 存档：星级 / 金币 / 家长设置
-        s.setAllowFileAccess(false);               // 关闭 file 域访问，仅走 asset loader
+        s.setDomStorageEnabled(true);
+        s.setAllowFileAccess(false);
         s.setAllowContentAccess(false);
         s.setMediaPlaybackRequiresUserGesture(false);
         s.setTextZoom(100);
@@ -89,7 +114,6 @@ public class MainActivity extends Activity {
             @Override
             public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest req) {
                 String host = req.getUrl().getHost();
-                // 纯离线：只允许 asset 域，其它一律拦下（防误触外链）
                 if (host != null && host.endsWith("appassets.androidplatform.net")) return false;
                 Log.i(TAG, "blocked external url: " + req.getUrl());
                 return true;
@@ -112,6 +136,196 @@ public class MainActivity extends Activity {
         web.addJavascriptInterface(new Bridge(), "GateBridge");
         setContentView(web);
         web.loadUrl(START_URL);
+
+        initTts();
+    }
+
+    /* ==================== 离线朗读（TTS） ==================== */
+
+    private void initTts() {
+        ui.post(() -> {
+            try {
+                tts = new TextToSpeech(MainActivity.this, status -> {
+                    if (status == TextToSpeech.SUCCESS) {
+                        ttsZhOk = tryVoice(Locale.SIMPLIFIED_CHINESE);
+                        ttsEnOk = tryVoice(Locale.US);
+                        tts.setOnUtteranceProgressListener(new UtteranceProgressListener() {
+                            @Override
+                            public void onStart(String id) { jsVoice("onSpeak", "start", id); }
+
+                            @Override
+                            public void onDone(String id) { jsVoice("onSpeak", "done", id); }
+
+                            @Override
+                            @Deprecated
+                            public void onError(String id) { jsVoice("onSpeak", "err", id); }
+
+                            @Override
+                            public void onError(String id, int code) { jsVoice("onSpeak", "err", id); }
+                        });
+                        ttsReady = true;
+                        ttsErr = "";
+                        Log.i(TAG, "TTS ready, zh=" + (ttsZhOk != null) + ", en=" + (ttsEnOk != null));
+                    } else {
+                        ttsErr = "设备未提供离线朗读引擎";
+                        Log.w(TAG, "TTS init failed: " + status);
+                    }
+                });
+            } catch (Exception e) {
+                ttsErr = "朗读初始化失败";
+                Log.w(TAG, "TTS init exception: " + e.getMessage());
+            }
+        });
+    }
+
+    /** 尝试设置语种，成功返回该 Locale，不支持返回 null（缺离线语音包时即为 null） */
+    private Locale tryVoice(Locale lo) {
+        if (tts == null) return null;
+        try {
+            int r = tts.isLanguageAvailable(lo);
+            if (r == TextToSpeech.LANG_MISSING_DATA || r == TextToSpeech.LANG_NOT_SUPPORTED) return null;
+            return lo;
+        } catch (Exception e) {
+            return null;
+        }
+    }
+
+    /* ==================== 离线语音识别 ==================== */
+
+    private boolean micGranted() {
+        if (Build.VERSION.SDK_INT < 23) return true;
+        return checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED;
+    }
+
+    /** 识别引擎是否可用（不含权限判断）；离线优先由 EXTRA_PREFER_OFFLINE 决定 */
+    private boolean recAvailable() {
+        try {
+            return SpeechRecognizer.isRecognitionAvailable(this);
+        } catch (Exception e) {
+            return false;
+        }
+    }
+
+    private void destroyRec() {
+        if (recCap != null) { ui.removeCallbacks(recCap); recCap = null; }
+        if (rec != null) {
+            try { rec.cancel(); } catch (Exception ignored) { }
+            try { rec.destroy(); } catch (Exception ignored) { }
+            rec = null;
+        }
+        recListening = false;
+    }
+
+    private void startRecInternal(final String lang) {
+        if (recListening) return;
+        if (!micGranted()) { jsVoice("onListenState", "fail", "{\"code\":\"no_perm\"}"); return; }
+        if (!recAvailable()) { jsVoice("onListenState", "fail", "{\"code\":\"no_engine\"}"); return; }
+        try {
+            destroyRec();
+            rec = SpeechRecognizer.createSpeechRecognizer(this);
+            final StringBuilder heard = new StringBuilder();
+            rec.setRecognitionListener(new RecognitionListener() {
+                @Override public void onReadyForSpeech(Bundle params) { jsVoice("onListenState", "start", "{}"); }
+                @Override public void onBeginningOfSpeech() { }
+                @Override public void onRmsChanged(float rmsdB) { }
+                @Override public void onBufferReceived(byte[] buffer) { }
+                @Override public void onEndOfSpeech() { jsVoice("onListenState", "ending", "{}"); }
+
+                @Override
+                public void onError(int code) {
+                    recListening = false;
+                    if (recCap != null) { ui.removeCallbacks(recCap); recCap = null; }
+                    jsVoice("onListenState", "fail", "{\"code\":\"" + recErrName(code) + "\",\"raw\":" + code + "}");
+                }
+
+                @Override
+                public void onResults(Bundle results) {
+                    recListening = false;
+                    if (recCap != null) { ui.removeCallbacks(recCap); recCap = null; }
+                    ArrayList<String> list = results.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION);
+                    float[] scores = results.getFloatArray(SpeechRecognizer.CONFIDENCE_SCORES);
+                    String text = (list != null && !list.isEmpty()) ? list.get(0) : "";
+                    double conf = (scores != null && scores.length > 0) ? scores[0] : -1;
+                    JSONObject j = new JSONObject();
+                    try {
+                        j.put("text", text);
+                        j.put("conf", conf < 0 ? -1 : Math.round(conf * 1000) / 1000.0);
+                        if (list != null && list.size() > 1) {
+                            JSONArray alts = new JSONArray();
+                            for (int i = 1; i < Math.min(4, list.size()); i++) alts.put(list.get(i));
+                            j.put("alts", alts);
+                        }
+                    } catch (Exception ignored) { }
+                    jsVoice("onListenState", "ok", j.toString());
+                }
+
+                @Override
+                public void onPartialResults(Bundle partialResults) {
+                    ArrayList<String> list = partialResults.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION);
+                    if (list != null && !list.isEmpty() && !list.get(0).equals(heard.toString())) {
+                        heard.setLength(0);
+                        heard.append(list.get(0));
+                        jsVoice("onListenState", "partial", "{\"text\":\"" + esc(list.get(0)) + "\"}");
+                    }
+                }
+
+                @Override
+                public void onEvent(int eventType, Bundle params) { }
+            });
+
+            Intent it = new Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH);
+            it.putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM);
+            it.putExtra(RecognizerIntent.EXTRA_LANGUAGE, "en-US".equals(lang) ? Locale.US : Locale.SIMPLIFIED_CHINESE);
+            it.putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 3);
+            it.putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true);
+            if (Build.VERSION.SDK_INT >= 23) {
+                // 关键：优先离线识别，无网络也能评测（飞行模式可用）
+                it.putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, true);
+            }
+            it.putExtra(RecognizerIntent.EXTRA_CALLING_PACKAGE, getPackageName());
+            rec.startListening(it);
+            recListening = true;
+
+            recCap = () -> {
+                if (recListening) {
+                    destroyRec();
+                    jsVoice("onListenState", "fail", "{\"code\":\"timeout\"}");
+                }
+            };
+            ui.postDelayed(recCap, LISTEN_CAP_MS);
+        } catch (Exception e) {
+            recListening = false;
+            Log.w(TAG, "listen failed: " + e.getMessage());
+            jsVoice("onListenState", "fail", "{\"code\":\"busy\"}");
+        }
+    }
+
+    /** 把系统错误码翻译成「是不是设备的锅」，前端据此决定要不要算答错 */
+    private static String recErrName(int code) {
+        switch (code) {
+            case SpeechRecognizer.ERROR_AUDIO: return "no_mic";
+            case SpeechRecognizer.ERROR_CLIENT: return "busy";
+            case SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS: return "no_perm";
+            case SpeechRecognizer.ERROR_NETWORK: return "no_engine";
+            case SpeechRecognizer.ERROR_NETWORK_TIMEOUT: return "no_engine";
+            case SpeechRecognizer.ERROR_NO_MATCH: return "not_understood";
+            case SpeechRecognizer.ERROR_RECOGNIZER_BUSY: return "busy";
+            case SpeechRecognizer.ERROR_SERVER: return "no_engine";
+            case SpeechRecognizer.ERROR_SPEECH_TIMEOUT: return "no_speech";
+            case SpeechRecognizer.ERROR_LANGUAGE_NOT_SUPPORTED: return "no_engine";
+            default: return "error";
+        }
+    }
+
+    private void jsVoice(String fn, String state, String payload) {
+        final String js = "(function(){try{if(window.AGateVoice&&window.AGateVoice." + fn + ")window.AGateVoice."
+                + fn + "('" + esc(state) + "'," + (payload == null ? "{}" : "'" + esc(payload) + "'") + ");}catch(e){}})();";
+        ui.post(() -> { if (web != null) web.evaluateJavascript(js, null); });
+    }
+
+    private static String esc(String s) {
+        if (s == null) return "";
+        return s.replace("\\", "\\\\").replace("'", "\\'").replace("\n", "\\n").replace("\r", "");
     }
 
     /* ---------------- JS 桥 ---------------- */
@@ -154,13 +368,87 @@ public class MainActivity extends Activity {
             });
         }
 
-        /** 运行时信息（JSON）：版本号 + 屏幕密度 + WebView 在屏幕上的偏移，供前端与自动化脚本换算坐标 */
+        /** 朗读一句（离线 TTS）。cfg: {"text":..,"lang":"zh"|"en","rate":0.8,"id":"q12"} */
+        @JavascriptInterface
+        public void speak(String cfgJson) {
+            try {
+                JSONObject o = new JSONObject(cfgJson);
+                final String text = o.optString("text", "");
+                final String lang = o.optString("lang", "zh");
+                final float rate = (float) Math.max(0.4, Math.min(1.4, o.optDouble("rate", 0.9)));
+                final String id = o.optString("id", "v" + System.currentTimeMillis());
+                if (text.isEmpty()) { jsVoice("onSpeak", "err", "{\"code\":\"empty\"}"); return; }
+                ui.post(() -> {
+                    if (!ttsReady || tts == null) { jsVoice("onSpeak", "err", "{\"code\":\"no_engine\"}"); return; }
+                    Locale lo = "en".equals(lang) ? (ttsEnOk != null ? ttsEnOk : Locale.US)
+                            : (ttsZhOk != null ? ttsZhOk : Locale.SIMPLIFIED_CHINESE);
+                    int st = tts.setLanguage(lo);
+                    if (st == TextToSpeech.LANG_MISSING_DATA || st == TextToSpeech.LANG_NOT_SUPPORTED) {
+                        jsVoice("onSpeak", "err", "{\"code\":\"no_voice\"}");
+                        return;
+                    }
+                    tts.setSpeechRate(rate);
+                    if (Build.VERSION.SDK_INT >= 21) tts.speak(text, TextToSpeech.QUEUE_FLUSH, null, id);
+                    else tts.speak(text, TextToSpeech.QUEUE_FLUSH, null);
+                });
+            } catch (Exception e) {
+                jsVoice("onSpeak", "err", "{\"code\":\"bad_cfg\"}");
+            }
+        }
+
+        /** 停止朗读 */
+        @JavascriptInterface
+        public void stopSpeak() {
+            ui.post(() -> { if (tts != null) { try { tts.stop(); } catch (Exception ignored) { } } });
+        }
+
+        /** 语音能力自检（JSON）：TTS / 识别引擎 / 麦克风权限 */
+        @JavascriptInterface
+        public String voiceStatus() {
+            boolean hasMic = false;
+            try {
+                hasMic = getPackageManager().hasSystemFeature(android.content.pm.PackageManager.FEATURE_MICROPHONE);
+            } catch (Exception ignored) { }
+            String perm = micGranted() ? "granted" : (Build.VERSION.SDK_INT >= 23 ? "undecided" : "granted");
+            return "{\"tts\":" + (ttsReady ? "true" : "false")
+                    + ",\"ttsZh\":" + (ttsZhOk != null ? "true" : "false")
+                    + ",\"ttsEn\":" + (ttsEnOk != null ? "true" : "false")
+                    + ",\"ttsErr\":\"" + esc(ttsErr) + "\""
+                    + ",\"recognizer\":" + (recAvailable() ? "true" : "false")
+                    + ",\"hasMic\":" + (hasMic ? "true" : "false")
+                    + ",\"perm\":\"" + perm + "\""
+                    + ",\"api\":" + Build.VERSION.SDK_INT + "}";
+        }
+
+        /** 申请麦克风权限，结果走 onMicPerm */
+        @JavascriptInterface
+        public void askMic() {
+            if (Build.VERSION.SDK_INT < 23) { jsVoice("onMicPerm", "granted", "{}"); return; }
+            if (micGranted()) { jsVoice("onMicPerm", "granted", "{}"); return; }
+            ui.post(() -> requestPermissions(new String[]{Manifest.permission.RECORD_AUDIO}, REQ_MIC));
+        }
+
+        /** 开始聆听（离线优先）。cfg: {"lang":"zh"|"en"} */
+        @JavascriptInterface
+        public void listen(String cfgJson) {
+            String lang = "zh";
+            try { lang = new JSONObject(cfgJson).optString("lang", "zh"); } catch (Exception ignored) { }
+            final String L = lang;
+            ui.post(() -> startRecInternal("en".equals(L) ? "en-US" : "zh-CN"));
+        }
+
+        @JavascriptInterface
+        public void stopListen() {
+            ui.post(MainActivity.this::destroyRec);
+        }
+
+        /** 运行时信息（JSON），供前端与自动化脚本换算坐标 */
         @JavascriptInterface
         public String appInfo() {
             int[] loc = new int[2];
             web.getLocationOnScreen(loc);
             android.util.DisplayMetrics dm = getResources().getDisplayMetrics();
-            return "{\"version\":\"4.0.0\",\"android\":\"" + Build.VERSION.RELEASE + "\""
+            return "{\"version\":\"5.0.0\",\"android\":\"" + Build.VERSION.RELEASE + "\""
                     + ",\"offsetX\":" + loc[0] + ",\"offsetY\":" + loc[1]
                     + ",\"density\":" + dm.density + ",\"wpx\":" + dm.widthPixels + ",\"hpx\":" + dm.heightPixels + "}";
         }
@@ -168,6 +456,15 @@ public class MainActivity extends Activity {
         @JavascriptInterface
         public void exit() {
             ui.post(MainActivity.this::finish);
+        }
+    }
+
+    @Override
+    public void onRequestPermissionsResult(int requestCode, String[] perms, int[] grants) {
+        super.onRequestPermissionsResult(requestCode, perms, grants);
+        if (requestCode == REQ_MIC) {
+            boolean ok = grants.length > 0 && grants[0] == PackageManager.PERMISSION_GRANTED;
+            jsVoice("onMicPerm", ok ? "granted" : "denied", "{}");
         }
     }
 
@@ -200,7 +497,6 @@ public class MainActivity extends Activity {
         return super.onKeyDown(keyCode, event);
     }
 
-    /** 主菜单：连按两次才退出，避免孩子误触退出 */
     private void doubleBackExit() {
         long now = System.currentTimeMillis();
         if (now - lastBackAt < 2000) {
@@ -220,11 +516,20 @@ public class MainActivity extends Activity {
     @Override
     protected void onPause() {
         super.onPause();
-        if (web != null) web.pauseTimers();
+        if (web != null) {
+            web.pauseTimers();
+            destroyRec();
+            ui.post(() -> { if (tts != null) { try { tts.stop(); } catch (Exception ignored) { } } });
+        }
     }
 
     @Override
     protected void onDestroy() {
+        destroyRec();
+        if (tts != null) {
+            try { tts.stop(); tts.shutdown(); } catch (Exception ignored) { }
+            tts = null;
+        }
         if (web != null) {
             web.destroy();
             web = null;

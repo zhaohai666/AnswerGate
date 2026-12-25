@@ -26,7 +26,7 @@
   };
 
   function tone(o) {
-    if (!ready || !Store.get('settings').sfx) return;
+    if (!ready || !Store.settings().sfx) return;
     var t0 = ctx.currentTime + (o.at || 0);
     var osc = ctx.createOscillator();
     var g = ctx.createGain();
@@ -42,7 +42,7 @@
   }
 
   function noise(dur, vol) { // 打击感（答错/BOSS 鼓点）
-    if (!ready || !Store.get('settings').sfx) return;
+    if (!ready || !Store.settings().sfx) return;
     var len = Math.floor(ctx.sampleRate * dur);
     var buf = ctx.createBuffer(1, len, ctx.sampleRate);
     var ch = buf.getChannelData(0);
@@ -105,6 +105,11 @@
         break;
       case 'boss':   noise(0.35, 0.3); tone({ f: 110, f2: 60, d: 0.5, v: 0.24, type: 'sawtooth' }); break;
       case 'prop':   tone({ f: 880, f2: 1400, d: 0.18, v: 0.2, type: 'sine' }); break;
+      case 'right':  [523.25, 659.25, 783.99, 1046.5].forEach(function (f, i) { tone({ f: f, at: i * 0.06, d: 0.16, v: 0.2, type: 'triangle' }); }); break;
+      case 'hit':    noise(0.12, 0.26); tone({ f: 180, f2: 90, d: 0.16, v: 0.2, type: 'square' }); break;
+      case 'clear':  [392, 523.25, 659.25, 783.99, 1046.5].forEach(function (f, i) { tone({ f: f, at: i * 0.09, d: 0.3, v: 0.18, type: 'sine' }); }); break;
+      case 'miss':   tone({ f: 330, f2: 262, d: 0.22, v: 0.16, type: 'sine' }); break;
+      case 'mic':    tone({ f: 700, f2: 1100, d: 0.12, v: 0.16, type: 'sine' }); break;
     }
   };
 
@@ -114,7 +119,7 @@
     if (bgmKey === key && bgmTimer) return;
     A.stopBgm();
     bgmKey = key;
-    if (!Store.get('settings').bgm) return;
+    if (!Store.settings().bgm) return;
     var scale = SCALES[key] || SCALES.home;
     var root = BASS[key] || 130.81;
     var pattern = [0, 2, 4, 3, 1, 4, 2, 0, 3, 1, 4, 2, 0, 4, 3, 1];
@@ -124,7 +129,7 @@
     var stepDur = 0.3;
     bgmStep = 0;
     bgmTimer = setInterval(function () {
-      if (!Store.get('settings').bgm) return;
+      if (!Store.settings().bgm) return;
       if (ctx.state === 'suspended') return;
       var i = bgmStep % pattern.length;
       var f = scale[pattern[i]];

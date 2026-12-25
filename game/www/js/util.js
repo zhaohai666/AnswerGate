@@ -50,7 +50,8 @@
   })();
   U.isAndroid = /Android/i.test(navigator.userAgent);
   U.vibrate = function (pattern) {
-    if (!Store.get('settings').shake) return;
+    var st = (Store && Store.settings) ? Store.settings() : {};
+    if (!st.shake) return;
     if (native && native.vibrate) { try { native.vibrate(JSON.stringify(pattern)); return; } catch (e) {} }
     if (navigator.vibrate) { try { navigator.vibrate(pattern); } catch (e) {} }
   };

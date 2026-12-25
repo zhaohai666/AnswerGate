@@ -10,11 +10,13 @@
     "preview": "vite preview",
     "check": "svelte-check --tsconfig ./tsconfig.json",
     "tauri": "tauri",
-    "qa": "node tools/verify_bank.js && node tools/qa_ui.js",
-    "qa:quick": "node tools/qa_ui.js --quick",
+    "qa": "node tools/qa_content.js && node tools/qa_ui5.js",
+    "qa:quick": "node tools/qa_content.js",
     "apk": "bash scripts/build-apk.sh",
     "emu": "bash scripts/run-emulator.sh --shot",
-    "android:setup": "bash scripts/install-android-mac.sh"
+    "android:setup": "bash scripts/install-android-mac.sh",
+    "qa:device": "node tools/device5.js",
+    "qa:all": "node tools/qa_content.js && node tools/qa_ui5.js && node tools/device5.js"
   },
   "dependencies": {
     "@tauri-apps/api": "^2.0.0"

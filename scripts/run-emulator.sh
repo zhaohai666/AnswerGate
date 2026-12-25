@@ -39,8 +39,17 @@ fi
 if "$ADB" devices | grep -q "emulator-.*device"; then
   echo "==> 模拟器已在运行"
 else
-  echo "==> 启动模拟器（首次冷启动约 1~2 分钟）"
-  nohup "$EMU" -avd "$AVD_NAME" -gpu auto -accel on -no-boot-anim -memory 3072 >/tmp/agq_emulator.log 2>&1 &
+  # --safe：SwiftShader 软渲染 + 关闭音频后端。
+  # Intel macOS 上 -gpu auto（Metal）+ 麦克风录音会让 QEMU 主循环卡死，
+  # 模拟器自带 HangDetector 会主动 SIGSEGV 自杀，跑听说题回归时建议加 --safe。
+  GPU_MODE="auto"; AUDIO="-audio coreaudio"
+  case " $* " in *" --safe "*) GPU_MODE="swiftshader_indirect"; AUDIO="-no-audio" ;; esac
+  echo "==> 启动模拟器（首次冷启动约 1~2 分钟，gpu=${GPU_MODE} ${AUDIO}）"
+  # 关键：-no-metrics + ANDROID_EMU_HEADLESS 避免模拟器崩溃后弹「发送崩溃报告」
+  # 对话框把启动卡死（QEMU 主循环 0% CPU，adb devices 一直为空）。
+  WIN=""
+  case " $* " in *" --headless "*) WIN="-no-window" ;; esac
+  ANDROID_EMU_HEADLESS=true nohup "$EMU" -avd "$AVD_NAME" -gpu "$GPU_MODE" -accel on -no-boot-anim -no-metrics -memory 3072 $AUDIO $WIN >/tmp/agq_emulator.log 2>&1 &
 fi
 
 if [ "$do_install" = "0" ]; then

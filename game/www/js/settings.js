@@ -1,227 +1,233 @@
-/* settings.js —— 家长设置（PIN 锁 + 奖励规则 + 进度总览 + 清空存档） */
+/* settings.js —— 设置与家长区（FRD §6.3 / §7）：音效·麦克风·语速·答案提示·数学配置·重开·题库导入 */
 (function (global) {
   'use strict';
 
-  var $ = U.$;
-  var pinBuf = '';
-  var unlocked = false;
+  var root, locked = true, unlocked = false, tab = 'play';
 
-  var Settings = {
-    mounted: false,
+  var TABS = [{ k: 'play', n: '🎮 玩法' }, { k: 'math', n: '🧮 数学' }, { k: 'time', n: '⏳ 时长' }, { k: 'bank', n: '📚 题库' }, { k: 'data', n: '🗂 数据' }];
 
-    /** 路由进入本页时调用：已解锁则直接刷新内容 */
-    refresh: function () { if (unlocked) Settings.render(); },
-
-    open: function () {
-      pinBuf = '';
-      Settings.mountKeypad();
-      Settings.paintPin();
-      $('#settingsBody').innerHTML = '';
-      $('#pinGate').hidden = !!unlocked;
-      if (unlocked) Settings.render();
-    },
-
-    mountKeypad: function () {
-      var pad = $('#pinKeypad');
-      if (pad.childElementCount) return;
-      ['1', '2', '3', '4', '5', '6', '7', '8', '9', 'clr', '0', 'del'].forEach(function (k) {
-        var b = U.el('button', k === 'clr' || k === 'del' ? 'fn' : '', k === 'clr' ? '清空' : (k === 'del' ? '删除' : k));
-        U.on(b, 'click', function () {
-          Sound.sfx('tap');
-          if (k === 'clr') { pinBuf = ''; }
-          else if (k === 'del') { pinBuf = pinBuf.slice(0, -1); }
-          else if (pinBuf.length < 4) pinBuf += k;
-          Settings.paintPin();
-          if (pinBuf.length === 4) setTimeout(check, 160);
-        });
-        pad.appendChild(b);
-      });
-    },
-
-    paintPin: function () {
-      U.$$('#pinInput i').forEach(function (dot, i) { dot.classList.toggle('on', i < pinBuf.length); });
-    },
-
-    render: function () {
-      var st = Store.get('settings');
-      var body = $('#settingsBody');
-      U.clear(body);
-
-      body.appendChild(section('游戏反馈'));
-      body.appendChild(swRow('音效', '答对、答错、星星提示音', 'sfx'));
-      body.appendChild(swRow('背景音乐', '闯关时的轻快循环旋律', 'bgm'));
-      body.appendChild(swRow('震动反馈', '手机震动（需手机支持）', 'shake'));
-
-      body.appendChild(section('奖励规则'));
-      body.appendChild(stepRow('每关奖励时长', '通关后奖励的娱乐分钟数，0 = 关闭奖励', 'minPerLevel', 0, 60, 5, '′'));
-      body.appendChild(stepRow('BOSS 关奖励', '击败 BOSS 额外奖励时长', 'minPerBoss', 0, 60, 5, '′'));
-      body.appendChild(stepRow('每日时长上限', '0 表示不限制', 'timeLimitPerDay', 0, 240, 15, '′'));
-      body.appendChild(swRow('顶栏显示剩余时长', '方便孩子自己掌握时间', 'showTimer'));
-
-      body.appendChild(section('学习进度'));
-      var table = U.el('div', 'srow');
-      var html = '';
-      CONTENT.order.forEach(function (k) {
-        var s = CONTENT.subject(k);
-        html += '<div style="flex:1;text-align:center"><small style="opacity:.7;font-size:11px">' + s.ico + ' ' + s.name +
-          '</small><div style="font-weight:900;color:var(--accent);font-size:16px">' + Store.starsOf(k) + '★</div></div>';
-      });
-      table.innerHTML = html;
-      body.appendChild(table);
-
-      body.appendChild(section('账号与数据'));
-      var pinRow = U.el('div', 'srow');
-      pinRow.innerHTML = '<div class="lab">家长密码<small>用于进入本页与修改奖励规则，4 位数字</small></div>';
-      var pb = U.el('button', 'mini-btn', '修改');
-      U.on(pb, 'click', function () { changePin(); });
-      pinRow.appendChild(pb);
-      body.appendChild(pinRow);
-
-      var expRow = U.el('div', 'srow');
-      expRow.innerHTML = '<div class="lab">进度导出 / 导入<small>换手机时可先备份（复制到剪贴板）</small></div>';
-      var eb = U.el('button', 'mini-btn', '复制存档');
-      U.on(eb, 'click', function () { exportSave(); });
-      expRow.appendChild(eb);
-      body.appendChild(expRow);
-
-      var resetRow = U.el('div', 'srow');
-      resetRow.innerHTML = '<div class="lab">清空闯关进度<small>星级、金币、时长、勋章全部归零</small></div>';
-      var rb = U.el('button', 'mini-btn danger-btn', '清空');
-      var armed = false;
-      U.on(rb, 'click', function () {
-        if (!armed) { armed = true; rb.textContent = '再点一次确认'; setTimeout(function () { armed = false; rb.textContent = '清空'; }, 3000); return; }
-        Store.resetProgress();
-        App.refreshTop();
-        App.renderDoors();
-        rb.textContent = '已清空 ✓';
-        U.toast('进度已清空');
-      });
-      resetRow.appendChild(rb);
-      body.appendChild(resetRow);
-
-      var about = U.el('div', 'srow');
-      about.innerHTML = '<div class="lab">答案之门 · 智慧大闯关 <small>v4.0 闯关版 · 语文/英语/数学/科普 共 48 关 · 纯离线运行</small></div>';
-      body.appendChild(about);
-    }
-  };
-
-  function section(t) {
-    var h = U.el('div', 'hint');
-    h.innerHTML = '<b style="font-size:13px">' + t + '</b>';
-    h.style.margin = '14px 2px 2px';
-    return h;
+  function mount() {
+    root = document.getElementById('screen-settings');
+    if (!root || root.dataset.v5) return;
+    root.dataset.v5 = '1';
+    root.innerHTML =
+      '<div class="m-head"><button class="m-back" id="gBack">◀</button><div class="m-title">⚙️ 设置</div><span></span></div>' +
+      '<div id="gLock" class="g-lock"></div>' +
+      '<div id="gMain" hidden><div class="g-tabs" id="gTabs"></div><div class="g-body" id="gBody"></div></div>';
+    U.on(document.getElementById('gBack'), 'click', function () { Sound.sfx('tap'); if (!locked) return App.back(); App.go('home'); });
   }
 
-  function swRow(label, desc, key) {
-    var row = U.el('div', 'srow');
-    row.innerHTML = '<div class="lab">' + label + '<small>' + desc + '</small></div>';
-    var sw = U.el('div', 'switch' + (Store.get('settings')[key] ? ' on' : ''));
-    U.on(sw, 'click', function () {
-      var st = Store.get('settings');
-      st[key] = !st[key];
-      Store.set('settings', st);
-      sw.classList.toggle('on', st[key]);
-      Sound.sfx('tap');
-      if (key === 'bgm') { st.bgm ? Sound.bgm(App.bgmKey()) : Sound.stopBgm(); }
+  function show() {
+    mount();
+    /* 本次已经进入过家长区就不再重复要密码（否则刚解锁就被 show() 打回锁屏） */
+    locked = !unlocked && !!Store.settings().pin;
+    document.getElementById('gMain').hidden = locked;
+    document.getElementById('gLock').hidden = !locked;
+    if (locked) renderLock(); else { renderTabs(); render(); }
+  }
+
+  /* ---------- 家长密码 ---------- */
+  function renderLock() {
+    var pin = Store.settings().pin || '';
+    var box = document.getElementById('gLock');
+    box.innerHTML = '<div class="g-pin"><div class="g-pin-t">家长区</div><div class="g-pin-d">设置里的题库、年级、清空数据等操作需要 4 位密码，防止孩子自己改动。<br>默认密码 <b>2580</b>，解锁后可在「数据」里修改。</div>' +
+      '<input class="g-pin-i" id="pinIn" type="password" inputmode="numeric" maxlength="4" placeholder="••••">' +
+      '<button class="ov-b main" id="pinOk">进入设置</button>' +
+      '<button class="ov-b" id="pinSkip">直接玩，不进设置</button></div>';
+    U.on(box.querySelector('#pinOk'), 'click', function () {
+      var v = box.querySelector('#pinIn').value;
+      if (v === (Store.settings().pin || '2580')) { unlocked = true; Sound.sfx('ok'); show(); }
+      else { Sound.sfx('wrong'); U.toast('密码不对'); }
     });
-    row.appendChild(sw);
-    return row;
+    U.on(box.querySelector('#pinSkip'), 'click', function () { App.go('home'); });
   }
 
-  function stepRow(label, desc, key, min, max, step, unit) {
-    var row = U.el('div', 'srow');
-    row.innerHTML = '<div class="lab">' + label + '<small>' + desc + '</small></div>';
-    var box = U.el('div', 'stepper');
-    var val = U.el('span', 'val', Store.get('settings')[key] + (unit || ''));
-    var minus = U.el('button', null, '−'), plus = U.el('button', null, '+');
-    U.on(minus, 'click', function () { bump(-step); });
-    U.on(plus, 'click', function () { bump(step); });
-    function bump(d) {
-      var st = Store.get('settings');
-      st[key] = U.clamp((st[key] || 0) + d, min, max);
-      Store.set('settings', st);
-      val.textContent = st[key] + (unit || '');
-      Sound.sfx('tap');
-      App.refreshTop();
-    }
-    box.appendChild(minus); box.appendChild(val); box.appendChild(plus);
-    row.appendChild(box);
-    return row;
+  function renderTabs() {
+    var box = document.getElementById('gTabs');
+    box.innerHTML = TABS.map(function (t) { return '<button class="g-tab' + (t.k === tab ? ' on' : '') + '" data-k="' + t.k + '">' + t.n + '</button>'; }).join('');
+    U.on(box, 'click', function (e) { var k = e.target && e.target.dataset.k; if (k) { tab = k; Sound.sfx('tap'); renderTabs(); render(); } });
   }
 
-  /* ---------- PIN 校验与修改 ---------- */
-  function check() {
-    var st = Store.get('settings');
-    if (pinBuf === String(st.pin)) {
-      unlocked = true;
-      $('#pinGate').hidden = true;
-      pinBuf = '';
-      Settings.paintPin();
-      Settings.render();
-      Sound.sfx('unlock');
-      U.toast('已进入家长设置');
+  function render() {
+    var body = document.getElementById('gBody');
+    var h = '';
+    if (tab === 'play') {
+      h += sw('sfx', '音效', '答对/攻击/通关提示音') + sw('bgm', '背景音乐', '轻音乐循环') + sw('shake', '震动反馈', '命中与通关时轻震') +
+        sw('mic', '麦克风与听说题', '关闭后自动跳过听说题，其余功能照常') +
+        seg('rate', '朗读语速', [{ v: 'slow', n: '慢' }, { v: 'normal', n: '正常' }]) +
+        sw('showAnswer', '答案提示', '答错时展示正确答案与解析（关闭仍会记入错题本）') +
+        sw('autoRemoveMistake', '掌握后自动移出错题本', '错题答对 2 次视为掌握') +
+        sw('reviewLower', '允许向下取材复习低年级', '任何时候都不会出高年级的题') +
+        '<div class="g-note">🔒 本应用完全离线：不申请网络权限、不上传任何数据；录音只在本机即时评测，不做留存。</div>';
+    } else if (tab === 'math') {
+      var c = Store.calcCfg();
+      h += '<div class="g-sec">常规计算（数学之门 · 常规计算模块）</div>' +
+        seg('ops', '运算类型', [{ v: 'add', n: '＋加' }, { v: 'sub', n: '－减' }, { v: 'mul', n: '×乘' }, { v: 'div', n: '÷除' }], true) +
+        seg('range', '数字范围', [{ v: '10', n: '10 以内' }, { v: '20', n: '20 以内' }, { v: '100', n: '100 以内' }, { v: 'table', n: '表内乘法' }]) +
+        seg('carry', '加法进位', [{ v: 'any', n: '不限' }, { v: 'on', n: '必须有进位' }, { v: 'off', n: '不要进位' }]) +
+        seg('borrow', '减法退位', [{ v: 'any', n: '不限' }, { v: 'on', n: '必须有退位' }, { v: 'off', n: '不要退位' }]) +
+        sw('neg', '允许负数结果', '关闭时保证被减数 ≥ 减数') +
+        '<div class="g-note">除法强制整除（小学阶段不出现余数）；一年级不会出现乘除法，超出年级的范围会被自动夹到年级上限。</div>' +
+        '<div class="g-sec">数学模块开关</div>' +
+        sw('mod_calc', '常规计算', '') + sw('mod_fun', '趣味数学', '找规律、等量代换、鸡兔同笼等 13 类');
+    } else if (tab === 'time') {
+      h += '<div class="g-sec">奖励与时长（不是答题限制）</div>' +
+        '<div class="g-big">娱乐时长钱包：<b>' + Store.minutes() + '</b> 分钟　金币：<b>' + Store.coins() + '</b> 🪙</div>' +
+        num('minPerLevel', '每关通关奖励（分钟）') + num('minPerBoss', 'BOSS 关奖励（分钟）') +
+        num('timeLimitPerDay', '每日可用娱乐时长（0 = 不限）') +
+        '<div class="g-btns"><button class="m-btn" id="gAdd">＋ 手动加 10 分钟</button><button class="m-btn" id="gUse">孩子使用 10 分钟</button></div>' +
+        '<div class="g-note">答题本身永不限时；这里的时长只是完成练习后的奖励额度。</div>';
+    } else if (tab === 'bank') {
+      h += '<div class="g-sec">内置题库规模（本机）</div><div class="g-tbl">' + bankInfo() + '</div>' +
+        '<div class="g-sec">导入自定义题目（TXT 行格式）</div>' +
+        '<div class="g-note">每行一题，用 <b>|</b> 分隔：<br>年级|题干|选项1|选项2|选项3|选项4|答案序号(1-4)|解析<br>例：<br><code>2|中国的首都是哪里？|上海|北京|广州|深圳|2|北京是我们国家的首都。</code></div>' +
+        '<textarea class="g-ta" id="impTa" rows="5" placeholder="把题目一行一行贴进来，也可以从手机文件里复制"></textarea>' +
+        '<div class="g-btns"><button class="m-btn" id="impBtn">校验并导入</button><button class="m-btn" id="impClr">清空已导入（' + Store.customBank().length + ' 题）</button></div>' +
+        '<div class="g-imp" id="impMsg"></div>';
     } else {
-      pinBuf = '';
-      Settings.paintPin();
-      Sound.sfx('wrong');
-      U.vibrate([60, 40, 60]);
-      var hint = $('#pinHint');
-      hint.innerHTML = '密码不对，再试一次（初始密码 <b>2580</b>）';
-      $('#pinInput').animate ? $('#pinInput').animate([{ transform: 'translateX(-8px)' }, { transform: 'translateX(8px)' }, { transform: 'none' }], 220) : 0;
+      h += '<div class="g-sec">当前档案</div><div class="g-big">' + (Store.profile() || {}).avatar + ' ' + (Store.profile() || {}).name + ' · ' + (Store.profile() || {}).grade + ' 年级</div>' +
+        '<div class="g-sec">家长密码</div>' +
+        '<div class="g-btns"><input class="pf-in" id="pinNew" type="password" inputmode="numeric" maxlength="4" placeholder="新 4 位密码" style="max-width:120px"><button class="m-btn" id="pinSet">修改密码</button></div>' +
+        '<div class="g-btns"><button class="m-btn" id="gProf">👧 切换 / 管理孩子</button></div>' +
+        '<div class="g-sec">危险操作</div>' +
+        '<div class="g-btns"><button class="m-btn" id="gRestart">🔄 重新开局（不清记录）</button><button class="m-btn danger" id="gResetWipe">🧨 清空本档案全部数据</button></div>' +
+        '<div class="g-note">「重新开局」只重置关卡进度与当前会话；历史记录和错题本仍保留，可在「数据」里单独清空。</div>' +
+        '<div class="g-sec">关于</div><div class="g-about" id="gAbout"></div>';
     }
+    body.innerHTML = h;
+    bind(body);
+    if (tab === 'data') about();
   }
 
-  function changePin() {
-    var digits = '';
-    var ov = U.el('div', '', '');
-    ov.id = 'ovTemp';
-    ov.style.cssText = 'position:fixed;inset:0;z-index:60;background:rgba(8,4,24,.8);display:flex;align-items:center;justify-content:center';
-    var card = U.el('div', 'ov-card');
-    card.innerHTML = '<div class="big">🔒</div><div class="t1">设置新密码</div><div class="t2">依次点按 4 个数字，然后保存</div>' +
-      '<div class="pin-input" style="margin:8px 0 14px"><i></i><i></i><i></i><i></i></div>';
-    var pad = U.el('div', 'keypad');
-    ['1', '2', '3', '4', '5', '6', '7', '8', '9', 'clr', '0', 'ok'].forEach(function (k) {
-      var b = U.el('button', k === 'clr' || k === 'ok' ? 'fn' : '', k === 'clr' ? '清空' : (k === 'ok' ? '保存' : k));
-      U.on(b, 'click', function () {
-        Sound.sfx('tap');
-        if (k === 'clr') digits = '';
-        else if (k === 'ok') {
-          if (digits.length !== 4) { U.toast('必须是 4 位数字'); return; }
-          var st = Store.get('settings'); st.pin = digits; Store.set('settings', st);
-          U.toast('密码已更新 ✓'); document.body.removeChild(ov); return;
-        } else if (digits.length < 4) digits += k;
-        U.$$('#ovTemp .pin-input i').forEach(function (d, i) { d.classList.toggle('on', i < digits.length); });
+  function sw(k, label, note) {
+    var st = Store.settings();
+    var v = k.indexOf('mod_') === 0 ? !!(st.modules && st.modules.math && st.modules.math[k.slice(4)]) : !!st[k];
+    return '<label class="g-sw"><span><b>' + label + '</b>' + (note ? '<i>' + esc(note) + '</i>' : '') + '</span>' +
+      '<button class="g-toggle' + (v ? ' on' : '') + '" data-sw="' + k + '">' + (v ? '开' : '关') + '</button></label>';
+  }
+  function seg(k, label, items, multi) {
+    var st = Store.settings(), cur = k === 'ops' ? (Store.calcCfg().ops || []) : st[k];
+    return '<div class="g-seg"><span class="g-seg-l">' + label + '</span><div class="g-seg-b">' + items.map(function (it) {
+      var on = multi ? cur.indexOf(it.v) >= 0 : cur === it.v;
+      return '<button class="g-chip' + (on ? ' on' : '') + '" data-seg="' + k + '" data-v="' + it.v + '" data-m="' + (multi ? 1 : 0) + '">' + it.n + '</button>';
+    }).join('') + '</div></div>';
+  }
+  function num(k, label) {
+    return '<label class="g-num"><span>' + label + '</span><input type="number" min="0" max="180" data-num="' + k + '" value="' + (Store.settings()[k] || 0) + '"></label>';
+  }
+
+  /* 委托监听只挂一次：render() 只替换 #gBody 内容，重复 bind 会让一次点击执行多遍 */
+  function bind(body) {
+    if (body.dataset.bound) return;
+    body.dataset.bound = '1';
+    U.on(body, 'click', function (e) {
+      var st = Store.settings();
+      var t = e.target; if (!t || !t.dataset) return;
+      if (t.dataset.sw) {
+        var k = t.dataset.sw;
+        if (k.indexOf('mod_') === 0) {
+          var mk = k.slice(4), m = st.modules || { math: { calc: true, fun: true } };
+          m.math = m.math || {}; m.math[mk] = !m.math[mk];
+          if (!m.math.calc && !m.math.fun) m.math[mk] = true;      // 至少留一个模块
+          Store.setSettings({ modules: m });
+        } else st[k] = !st[k], Store.setSettings((function (o) { o[k] = st[k]; return o; })({}));
+        Sound.sfx('tap'); render();
+        if (k === 'mic') {
+          if (!st.mic) U.toast('已关闭听说题，答题时不会出现麦克风');
+          else Voice.askMic && Voice.askMic();
+        }
+      } else if (t.dataset.seg) {
+        var key = t.dataset.seg, v = t.dataset.v, multi = t.dataset.m === '1';
+        if (key === 'ops') {
+          var ops = Store.calcCfg().ops || [];
+          if (ops.indexOf(v) >= 0) { if (ops.length > 1) ops = ops.filter(function (x) { return x !== v; }); else return U.toast('至少选一种运算'); }
+          else ops = ops.concat([v]);
+          Store.setCalcCfg({ ops: ops });
+        } else if (key === 'range' || key === 'carry' || key === 'borrow' || key === 'neg') {
+          Store.setCalcCfg((function (o) { o[key] = key === 'neg' ? (o[key] === true ? false : true) : v; return o; })({ range: Store.calcCfg().range, carry: Store.calcCfg().carry, borrow: Store.calcCfg().borrow, neg: Store.calcCfg().neg }));
+        } else Store.setSettings((function (o) { o[key] = v; return o; })({}));
+        Sound.sfx('tap'); render();
+      } else if (t.id === 'gProf') { App.go('profiles'); Profiles.show(); }
+      else if (t.id === 'pinSet') {
+        var nv = ((body.querySelector('#pinNew') || {}).value || '').trim();
+        if (!/^\d{4}$/.test(nv)) { U.toast('请输入 4 位数字密码'); return; }
+        Store.setSettings({ pin: nv }); Sound.sfx('ok'); U.toast('家长密码已修改'); render();
+      }
+      else if (t.id === 'gAdd') { Store.addMinutes(10); Sound.sfx('coin'); render(); }
+      else if (t.id === 'gUse') { if (Store.minutes() >= 10) { Store.useMinutes(10); U.toast('已扣除 10 分钟'); } else U.toast('余额不足'); render(); }
+      else if (t.id === 'impBtn') doImport();
+      else if (t.id === 'impClr') Profiles.confirm('清空导入题库？', '自定义导入的题目会全部删除，内置题库不受影响。', function () { Store.clearCustom(); render(); });
+      else if (t.id === 'gRestart') Profiles.confirm('重新开局？', '当前孩子的关卡星级与进度会重置为第 1 关，练习记录与错题本保留。', function () {
+        var keep = { records: Store.records(), mistakes: true };
+        Store.resetProgress(); U.toast('已重新开局'); App.go('home'); void keep;
       });
-      pad.appendChild(b);
+      else if (t.id === 'gResetWipe') Profiles.confirm('清空这个孩子的全部数据？', '关卡进度、错题本、统计记录、金币时长都会被永久删除，其他孩子不受影响。', function () {
+        Store.resetProgress(); App.go('home');
+      });
     });
-    var cancel = U.el('button', 'btn ghost', '取消');
-    cancel.style.marginTop = '12px';
-    U.on(cancel, 'click', function () { document.body.removeChild(ov); });
-    card.appendChild(pad); card.appendChild(cancel);
-    ov.appendChild(card);
-    document.body.appendChild(ov);
+    U.on(body, 'change', function (e) {
+      var t = e.target;
+      if (t && t.dataset && t.dataset.num) { Store.setSettings((function (o) { o[t.dataset.num] = Math.max(0, Math.min(180, +t.value || 0)); return o; })({})); U.toast('已保存'); }
+    });
   }
 
-  function exportSave() {
-    var txt = JSON.stringify(Store.all());
-    var done = false;
-    try {
-      var ta = U.el('textarea');
-      ta.value = txt; ta.style.cssText = 'position:fixed;left:-9999px';
-      document.body.appendChild(ta); ta.select();
-      done = document.execCommand && document.execCommand('copy');
-      document.body.removeChild(ta);
-    } catch (e) { done = false; }
-    if (nativeCopy(done, txt)) return;
-  }
-  function nativeCopy(done, txt) {
-    if (done) { U.toast('存档已复制到剪贴板 📋'); return true; }
-    if (global.GateBridge && global.GateBridge.copyText) {
-      try { global.GateBridge.copyText(txt); U.toast('存档已复制 📋'); return true; } catch (e) {}
-    }
-    prompt('长按选择复制存档：', txt.slice(0, 200) + '…');
-    return false;
+  function bankInfo() {
+    var g = (Store.profile() || {}).grade || 3;
+    var rows = [['语文', 'chinese'], ['英语', 'english'], ['综合', 'general']].map(function (x) {
+      var tys = Object.keys(QGEN.types).filter(function (t) { return QGEN.types[t].subj === x[1] && QGEN.supports(t, g); });
+      var n = tys.reduce(function (a, t) { return a + QGEN.rowCount(t, g); }, 0);
+      return '<div class="g-tr"><span>' + x[0] + '</span><b>' + tys.length + ' 类题型</b><i>可出题池 ≈ ' + n + '（含派生变体，' + g + ' 年级以内）</i></div>';
+    });
+    rows.push('<div class="g-tr"><span>数学·常规</span><b>生成器</b><i>题量不限，按年级与配置夹范围</i></div>');
+    rows.push('<div class="g-tr"><span>数学·趣味</span><b>' + FUNMATH.available(g).length + ' / 13 类</b><i>程序自动出题 + 唯一解校验</i></div>');
+    rows.push('<div class="g-tr"><span>自定义导入</span><b>' + Store.customBank().length + ' 题</b><i>仅在年级匹配时参与出题</i></div>');
+    return rows.join('');
   }
 
-  global.Settings = Settings;
+  /* ---------- 自定义题库导入 + 校验 ---------- */
+  function doImport() {
+    var raw = document.getElementById('impTa').value || '';
+    var lines = raw.split(/\r?\n/).map(function (l) { return l.trim(); }).filter(Boolean);
+    var grade = (Store.profile() || {}).grade || 3;
+    var ok = [], bad = [];
+    lines.forEach(function (l, i) {
+      var p = l.split('|').map(function (x) { return x.trim(); });
+      if (p.length < 7) return bad.push((i + 1) + ' 行：字段不足（需要 年级|题干|4 个选项|答案序号）');
+      var g = +p[0], ans = +p[6] - 1;
+      if (!(g >= 1 && g <= 6)) return bad.push((i + 1) + ' 行：年级必须是 1-6');
+      if (!(ans >= 0 && ans < 4)) return bad.push((i + 1) + ' 行：答案序号必须是 1-4');
+      if (!p[1]) return bad.push((i + 1) + ' 行：题干为空');
+      if (g > grade) return bad.push((i + 1) + ' 行：' + g + ' 年级高于当前档案（' + grade + '），按不超纲规则拒绝');
+      ok.push({
+        id: 'custom-' + Math.abs(hash(p[1])), subj: 'custom', ty: 'custom', k: 'c', skill: 'R', g: g, d: 2,
+        stem: p[1], opts: [p[2], p[3], p[4], p[5]], ans: ans, ansText: p[2 + ans],
+        hint: '看看哪个更合适～', why: p[7] || '', kp: '自定义题', custom: true
+      });
+    });
+    var msg = document.getElementById('impMsg');
+    if (ok.length) Store.addCustom(ok);
+    msg.innerHTML = '<b>导入 ' + ok.length + ' 题</b>' + (bad.length ? '，拒收 ' + bad.length + ' 行：<br>' + bad.slice(0, 8).map(esc).join('<br>') : '，格式全部通过。') +
+      (ok.length ? '<br>已并入自建题库（不覆盖内置题库），只在该年级及以下参与出题。' : '');
+    document.getElementById('impTa').value = '';
+    Sound.sfx(ok.length ? 'ok' : 'wrong');
+    setTimeout(render, 1200);
+  }
+  function hash(s) { var h = 0; for (var i = 0; i < s.length; i++) { h = ((h << 5) - h + s.charCodeAt(i)) | 0; } return h; }
+
+  function about() {
+    var info = {};
+    try { info = JSON.parse(GateBridge.appInfo()) || {}; } catch (e) {}
+    document.getElementById('gAbout').innerHTML =
+      '版本 <b>v' + (info.version || '5.0.0') + '</b>　Android API <b>' + (info.api || '-') + '</b>　分辨率 <b>' + (info.wpx || '-') + '×' + (info.hpx || '-') + '</b><br>' +
+      '语音能力：' + jn(info) +
+      '<div class="g-perm">已申请权限：<b>RECORD_AUDIO（仅听说题使用时申请，可拒绝）</b>、VIBRATE。未申请任何网络权限，可在系统「应用信息 → 权限」中核对。</div>';
+  }
+  function jn(info) {
+    var c = Voice.cap || {};
+    return 'TTS ' + yes(c.tts) + '（中文 ' + yes(c.ttsZh) + ' / 英文 ' + yes(c.ttsEn) + '）· 离线识别 ' + yes(c.recognizer) + ' · 麦克风 ' + yes(c.hasMic) + ' · 权限 ' + (c.perm || 'undecided');
+  }
+  function yes(v) { return v ? '可用' : '不可用'; }
+  function esc(s) { return String(s == null ? '' : s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
+
+  global.Settings = { show: show, render: render, isLocked: function () { return !unlocked; }, unlock: function () { unlocked = true; } };
 })(window);
