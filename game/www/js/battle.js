@@ -45,7 +45,13 @@
     timers.forEach(clearTimeout);
     timers = [];
   }
-  function invalidate() { clearTimers(); closeBridge(); closeIntro(); SESSION++; }
+  function invalidate() {
+    clearTimers(); closeBridge(); closeIntro();
+    /* 重开或退出时清掉残留结算层，避免上一局弹窗遮住新一局 */
+    var ov = document.querySelector('#screen-battle .b-over');
+    if (ov && ov.parentNode) ov.parentNode.removeChild(ov);
+    SESSION++;
+  }
 
   /* ---------------- 渲染骨架 ---------------- */
   function mount() {
@@ -479,18 +485,17 @@
   /** 知识点提示胶囊：只给方法线索，不泄露答案；无合适线索时返回空串 */
   function hintCap(q) {
     if (!q || q.k === 'read' || q.k === 'say') return '';
-    /* 参考视频数学题板只呈算式，不挂提示条；课程题保留方法胶囊 */
-    if ((S && S.subj === 'math') || /^calc_|^funmath/.test(q.ty || '')) return '';
+    /* 参考视频数学题板下方同样挂浅蓝提示胶囊（如「💡 2+8=8+2」），与课程题一致 */
     var ty = q.ty || '';
     var stem = String(q.stem || '');
     var m, s;
     if (/^\s*\d+\s*[+\-×÷*\/]\s*\d+/.test(stem) || /^calc_|^funmath/.test(ty)) {
-      m = stem.match(/(\d+)\s*\+\s*(\d+)\s*=?\s*$/);
+      m = stem.match(/(\d+)\s*\+\s*(\d+)\s*(?:=\s*\??)?\s*$/);
       if (m) {
         if (stem.indexOf('=') < 0 && +m[1] !== +m[2]) return m[1] + ' + ' + m[2] + ' = ' + m[2] + ' + ' + m[1];
         return (+m[1] % 10) + (+m[2] % 10) >= 10 ? '个位满十，向十位进 1' : '先算个位，再算十位';
       }
-      s = stem.match(/(\d+)\s*-\s*(\d+)\s*=?\s*$/);
+      s = stem.match(/(\d+)\s*-\s*(\d+)\s*(?:=\s*\??)?\s*$/);
       if (s) {
         return (+s[1] >= 10 && (+s[1] % 10) < (+s[2] % 10)) ? '个位不够减，向十位借 1 当 10' : '数位对齐，从个位减起';
       }

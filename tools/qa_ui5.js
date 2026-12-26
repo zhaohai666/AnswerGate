@@ -378,8 +378,8 @@ const gradle = fs.readFileSync(path.join(root, 'android/app/build.gradle'), 'utf
 const mainJava = fs.readFileSync(path.join(root, 'android/app/src/main/java/com/answergate/quest/MainActivity.java'), 'utf8');
 ok(/android:screenOrientation="sensorLandscape"/.test(mani), '清单未锁定横屏 sensorLandscape');
 const vcs = +(gradle.match(/versionCode (\d+)/) || [0, 0])[1];
-ok(vcs >= 72 && /versionName '6\.3\.1'/.test(gradle), '版本号未升到 72 / 6.3.1（当前 ' + vcs + '）');
-ok(/\\"version\\":\\"6\.3\.1\\"/.test(mainJava), '原生 appInfo 版本号未同步 6.3.1');
+ok(vcs >= 73 && /versionName '6\.3\.2'/.test(gradle), '版本号未升到 73 / 6.3.2（当前 ' + vcs + '）');
+ok(/\\"version\\":\\"6\.3\.2\\"/.test(mainJava), '原生 appInfo 版本号未同步 6.3.2');
 ok(/@media \(orientation: landscape\)/.test(fsx), 'v6.css 缺横屏布局层');
 ok(/@media \(orientation: portrait\)/.test(fsx), 'v6.css 缺竖屏回退层');
 ok(/\.b-stage\s*\{[^}]*position:\s*absolute;\s*inset:\s*0/.test(fsx), '战斗舞台未改成铺满整屏的背景层');
@@ -399,6 +399,13 @@ ok(/width:\s*min\(94%,\s*780px\)/.test(qRule) && /max-height:\s*48%/.test(qRule)
 ok(/#stage\s*\{\s*position:\s*fixed;\s*inset:\s*0;\s*height:\s*100%/.test(fsx), '#stage 仍用 100dvh，一加15 上会超出可视视口裁掉键盘');
 ok(/\.b-body\s*\{\s*min-height:\s*0;\s*overflow-y:\s*auto/.test(bg), '题面内容区缺滚动兜底，极端视口下「攻击！」会消失');
 ok(/V62-SHORT-BEGIN[\s\S]*?\.b-key\s*\{\s*min-height:\s*clamp\(38px,\s*11vh,\s*42px\)/.test(fsx), '极矮屏键盘未随视口高度自适应收缩');
+/* v6.7.1 一加15 横屏题面整层左移修复：V611 的 translateX(-50%) 必须在 V67 全屏题中清零 */
+const v67b = fsx.slice(fsx.indexOf('V67-BATTLE-BEGIN'), fsx.indexOf('V67-BATTLE-END'));
+const v67q = (v67b.match(/#screen-battle \.b-q\s*\{[^}]*\}/) || [''])[0];
+ok(/inset:\s*0/.test(v67q) && /transform:\s*none/.test(v67q), 'V67 题面容器未清除 V611 的 translateX(-50%)，一加15 横屏会整层左移半个屏幕');
+ok(/#screen-battle \.b-q \.b-tool-say\s*\{[^}]*width:\s*auto/.test(v67b), '「读题」按钮仍固定 30px 宽，会竖排换行');
+ok(!/参考视频数学题板只呈算式/.test(fs.readFileSync(path.join(root, 'game/www/js/battle.js'), 'utf8')), '数学题板提示胶囊仍被屏蔽，与参考视频「💡 2+8=8+2」不符');
+ok(/#screen-battle \.b-stage \.b-sc-front\s*\{[^}]*linear-gradient\(180deg,\s*#B7E86C 0 10%/.test(v67b), '常规战斗地形不是整条连续草地+厚土层（双悬崖应仅属过桥层）');
 /* v6.1.1 P0：舞台底色半透明（让全局 #bg 透出）/ 冲刺距离变量化 / 飘字锚定怪物 */
 const bjs = fs.readFileSync(path.join(root, 'game/www/js/battle.js'), 'utf8');
 const bgOnly = bg.slice(Math.max(0, bg.indexOf('.b-stage { position: absolute')));

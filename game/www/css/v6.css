@@ -16,7 +16,7 @@ html, body { height: 100%; overflow: hidden; }
 /* 只在横屏生效 */
 @media (orientation: landscape) {
 
-  .screen { padding: 0 max(14px, env(safe-area-inset-left)) 8px max(14px, env(safe-area-inset-right)); }
+  .screen { padding: 0 max(14px, env(safe-area-inset-right)) 8px max(14px, env(safe-area-inset-left)); }
   .m-head { padding-top: max(6px, env(safe-area-inset-top)); padding-bottom: 6px; }
   .m-title { font-size: 22px; }
   .m-back, .m-bad { width: 44px; height: 44px; font-size: 19px; }
@@ -991,35 +991,31 @@ html, body { height: 100%; overflow: hidden; }
 }
 @keyframes scWater { from { transform: translateX(-3%); opacity: .5; } to { transform: translateX(3%); opacity: .9; } }
 @media (orientation: landscape) {
-  /* 1. 双悬崖 + 中间水面 + 厚土层（覆盖 V66 整条草地） */
+  /* 1. 常规战斗：整条连续草地 + 厚土层（双悬崖与水面只在过桥层 .b-bridge 出现） */
   #screen-battle .b-stage .b-sc-front {
     left: 0; right: 0; bottom: 0; height: 30%;
-    background:
-      linear-gradient(180deg, #B7E86C 0 11%, #78D268 11% 19%, #E8BC8E 19% 100%) 0 0 / 32% 100% no-repeat,
-      linear-gradient(180deg, #B7E86C 0 11%, #78D268 11% 19%, #E8BC8E 19% 100%) 100% 0 / 32% 100% no-repeat,
-      linear-gradient(180deg, #9CE7FA 0%, #56C7EF 100%) 50% 0 / 36% 100% no-repeat;
+    background: linear-gradient(180deg, #B7E86C 0 10%, #78D268 10% 19%, #E8BC8E 19% 100%);
   }
   #screen-battle .b-stage .b-sc-front .b-sc-turf,
   #screen-battle .b-stage .b-sc-front .b-sc-soil { display: none; }
   #screen-battle .b-stage .b-sc-front::before {
     content: ''; position: absolute; left: 0; right: 0; top: 0; height: 19%;
     background: radial-gradient(circle at 8px 0, transparent 8px, #B7E86C 9px) 0 0 / 16px 100% repeat-x;
-    -webkit-mask-image: linear-gradient(90deg, #000 0 32%, transparent 32% 68%, #000 68% 100%);
-    mask-image: linear-gradient(90deg, #000 0 32%, transparent 32% 68%, #000 68% 100%);
   }
   #screen-battle .b-stage .b-sc-front::after {
-    content: ''; position: absolute; left: 33%; right: 33%; top: 24%; height: 3px; border-radius: 99px;
-    background: rgba(255, 255, 255, .65); animation: scWater 2.4s ease-in-out infinite alternate;
+    content: ''; position: absolute; left: 0; right: 0; top: 19%; bottom: 0;
+    background: repeating-linear-gradient(96deg, rgba(168, 108, 64, .18) 0 10px, transparent 10px 62px);
   }
-  /* 角色站左崖 / 怪物在右上，避开顶部题板与下方键盘 */
-  #screen-battle .b-hero { left: 17%; bottom: 32%; z-index: 3; }
-  #screen-battle .b-mon { left: auto; right: 3%; top: 13%; width: 18%; z-index: 3; }
+  /* 主角与怪物都站在草地线上（与参考视频一致，血条在怪物上方） */
+  #screen-battle .b-hero { left: 12%; bottom: 29%; z-index: 3; }
+  #screen-battle .b-mon { left: auto; right: 4%; bottom: 29%; top: auto; width: 18%; z-index: 3; }
   #screen-battle .b-hero-img, #screen-battle .b-hero-art { width: 92px; height: 108px; }
   #screen-battle .b-hero-emoji { font-size: 64px; }
   #screen-battle .b-mon-body { font-size: 72px; }
   #screen-battle .b-mon.boss .b-mon-body { font-size: 90px; }
 
   /* 2. HUD 极简：仅左上圆形暂停钮 + 右上金币胶囊；进度移到题板下方 */
+  #screen-battle .b-hud { padding: 6px max(14px, env(safe-area-inset-right)) 0 max(14px, env(safe-area-inset-left)); }
   #screen-battle .b-hud .b-prog-top,
   #screen-battle .b-hud .b-bar { display: none; }
   #screen-battle .b-hud .b-prog { flex: 0 0 auto; }
@@ -1027,6 +1023,9 @@ html, body { height: 100%; overflow: hidden; }
   /* 3. 题面透明容器 + 顶部白色大题板 */
   #screen-battle .b-q {
     position: absolute; inset: 0; z-index: 5;
+    /* 必须清掉 V611 层遗留的 translateX(-50%)：否则整块题面（题板/进度条/工具/键盘）
+       会以自身半屏宽度左移，一加15 等窄横屏下直接把题板与键盘前半截推出屏幕 */
+    transform: none;
     width: auto; max-height: none; padding: 0; gap: 0; overflow: visible;
     background: none; border: 0; border-radius: 0; box-shadow: none;
     -webkit-backdrop-filter: none; backdrop-filter: none; pointer-events: none;
@@ -1046,7 +1045,14 @@ html, body { height: 100%; overflow: hidden; }
     display: inline-flex; align-items: baseline; justify-content: center; flex-wrap: wrap;
     font-size: clamp(24px, 7.6vh, 38px); font-weight: 900; letter-spacing: .5px; line-height: 1.15;
   }
-  #screen-battle .b-q .b-hint-cap { font-size: 11px; padding: 0 8px; margin-top: 1px; }
+  /* 浅蓝知识点胶囊：贴在大白题板正下方，不把题板撑高 */
+  #screen-battle .b-q .b-hint-cap {
+    position: absolute; left: 50%; top: calc(100% + 4px); transform: translateX(-50%);
+    width: max-content; max-width: min(360px, 84vw); white-space: nowrap;
+    border-radius: 999px; background: rgba(214, 236, 255, .96); color: #3E4C6B;
+    font-size: 12px; font-weight: 800; padding: 2px 12px; margin: 0; text-shadow: none;
+    box-shadow: 0 2px 6px rgba(0, 0, 0, .14);
+  }
   #screen-battle .b-q .b-svg, #screen-battle .b-q .b-pic { max-height: 9vh; }
   /* 题板内联答案（数字键盘逐位填入等号后） */
   #screen-battle .b-q .b-num-inline { display: inline-flex; align-items: baseline; gap: 2px; margin-left: 6px; }
@@ -1059,7 +1065,7 @@ html, body { height: 100%; overflow: hidden; }
 
   /* 4. 题板下方细进度条 + 圆形小锤子沿条移动 */
   #screen-battle .b-prog-under {
-    position: absolute; top: calc(3% + 54px); left: 50%; transform: translateX(-50%);
+    position: absolute; top: calc(3% + 84px); left: 50%; transform: translateX(-50%);
     width: min(30%, 220px); height: 8px; border-radius: 99px;
     background: #FFFFFF; border: 1px solid rgba(43, 58, 94, .16);
     box-shadow: 0 2px 6px rgba(0, 0, 0, .16); pointer-events: none;
@@ -1081,17 +1087,19 @@ html, body { height: 100%; overflow: hidden; }
     box-shadow: 0 2px 6px rgba(0, 0, 0, .22); transition: left .3s ease;
   }
 
-  /* 5. 工具条收成极简小圆钮（读题 / 听力示范 / 跳过） */
+  /* 5. 工具条收成极简小圆钮（读题 / 听力示范 / 跳过），放左下草土层留白带，
+     既避开顶部大白题板（长题干两行时也不打架），也避开右侧 BOSS 与底部选项/键盘 */
   #screen-battle .b-q .b-tools {
-    position: absolute; top: 13%; right: 11%; padding: 0; gap: 5px;
-    background: none; border: 0; box-shadow: none; display: flex;
+    position: absolute; bottom: 18%; top: auto; left: max(3%, env(safe-area-inset-left)); right: auto; padding: 0; gap: 5px;
+    background: none; border: 0; box-shadow: none; display: flex; flex-wrap: nowrap;
   }
   #screen-battle .b-q .b-tool {
     min-width: 30px; height: 30px; padding: 0 8px; border-radius: 999px;
     border: 2px solid #FFFFFF; background: rgba(255, 255, 255, .94); color: #256BA8;
-    font-size: 11px; font-weight: 800; box-shadow: 0 2px 6px rgba(0, 0, 0, .2);
+    font-size: 11px; font-weight: 800; white-space: nowrap;
+    box-shadow: 0 2px 6px rgba(0, 0, 0, .2);
   }
-  #screen-battle .b-q .b-tool-say { width: 30px; padding: 0; font-size: 14px; }
+  #screen-battle .b-q .b-tool-say { width: auto; min-width: 52px; padding: 0 8px; font-size: 11px; }
 
   /* 6. 选项 4 橙块 / 11 键橙块：白底圆角外框，悬浮在厚土层前 */
   #screen-battle .b-q .b-body {
@@ -1140,7 +1148,7 @@ html, body { height: 100%; overflow: hidden; }
 }
 @media (orientation: landscape) and (max-height: 420px) {
   #screen-battle .b-q .b-stem { top: 2%; min-height: 40px; padding: 2px 10px; }
-  #screen-battle .b-prog-under { top: calc(2% + 46px); height: 6px; }
+  #screen-battle .b-prog-under { top: calc(2% + 76px); height: 6px; }
   #screen-battle .b-q .b-opt { min-height: 46px; font-size: 20px; }
   #screen-battle .b-q .b-key { min-height: 44px; font-size: 20px; }
   #screen-battle .b-hero-img, #screen-battle .b-hero-art { width: 74px; height: 88px; }
