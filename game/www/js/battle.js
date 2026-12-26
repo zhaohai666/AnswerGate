@@ -1125,7 +1125,10 @@
   }
 
   function startLevel(subj, lv, opts) {
-    var cfg = { subj: subj, level: lv, mode: 'quest', difficulty: Store.difficulty(subj, (opts && opts.mod) || null) };
+    var stored = Store.difficulty(subj, (opts && opts.mod) || null);
+    /* 闯关从最简单开始：难度随关卡爬升（1-3 关最容易 → 4-7 关中等 → 8-10 关最难），且不超过家长设置 */
+    var lvD = lv <= 3 ? 1 : (lv <= 7 ? 2 : 3);
+    var cfg = { subj: subj, level: lv, mode: 'quest', difficulty: Math.min(stored, lvD) };
     if (subj === 'math') cfg.mod = (opts && opts.mod) || defaultMathMod();
     var r = open(cfg);
     if (r) playIntro();

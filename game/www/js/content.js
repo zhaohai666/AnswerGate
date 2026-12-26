@@ -34,7 +34,7 @@
   /* 各学科的关卡主题（bias 里的题型若该年级/设备不支持会自动回落） */
   var LEVELS = {
     chinese: [
-      { n: '拼音小径', ico: '🅰️', bias: ['cn_pinyin', 'cn_char', 'cn_write'] },
+      { n: '拼音小径', ico: '🅰️', bias: ['cn_py_base'] },
       { n: '字词宝库', ico: '📖', bias: ['cn_write', 'cn_fill', 'cn_shape'] },
       { n: '朗读亭', ico: '🎙️', bias: ['cn_read', 'cn_pinyin', 'cn_char'] },
       { n: '古诗初醒', ico: '🌙', bias: ['cn_poem', 'cn_read', 'cn_fill'] },
@@ -46,7 +46,7 @@
       { n: '书院大会', ico: '🏯', bias: ['cn_poem', 'cn_idiom', 'cn_text', 'cn_syn'] }
     ],
     english: [
-      { n: '字母星球', ico: '🔤', bias: ['en_write_spell', 'en_listen_word', 'en_read_pic'] },
+      { n: '字母星球', ico: '🔤', bias: ['en_letter'] },
       { n: '颜色数字', ico: '🎨', bias: ['en_read_pic', 'en_write_trans', 'en_listen_word'] },
       { n: '动物朋友', ico: '🐶', bias: ['en_read_pic', 'en_say_word', 'en_listen_word'] },
       { n: '单词快打', ico: '👾', bias: ['en_write_trans', 'en_write_spell', 'en_read_pic'] },
@@ -232,7 +232,8 @@
   function biasPick(pool, bias, guard) {
     if (bias && bias.length) {
       var b = bias.filter(function (x) { return pool.indexOf(x) >= 0; });
-      if (b.length && (guard % 3 !== 0 || b.length === pool.length)) return b[Math.floor(Math.random() * b.length)];
+      /* 3/4 概率落在关卡主题题型上，1/4 全池轮换保证多样性 */
+      if (b.length && (guard % 4 !== 0 || b.length === pool.length)) return b[Math.floor(Math.random() * b.length)];
     }
     return pool[Math.floor(Math.random() * pool.length)];
   }

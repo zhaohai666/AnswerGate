@@ -15,7 +15,8 @@
 
   /* 题型注册表：专项练习按 subj / skill / ty 三级筛选 */
   var TYPES = {
-    /* 语文（14 类） */
+    /* 语文（15 类） */
+    cn_py_base:     { n: '拼音基础·声母韵母', subj: 'chinese', skill: 'R' },
     cn_pinyin:      { n: '汉字注音', subj: 'chinese', skill: 'R' },
     cn_write:       { n: '看拼音写汉字', subj: 'chinese', skill: 'W' },
     cn_char:        { n: '听音辨字·听写词语', subj: 'chinese', skill: 'L' },
@@ -30,7 +31,8 @@
     cn_idiom:       { n: '成语填空', subj: 'chinese', skill: 'W' },
     cn_fill:        { n: '词语填空·量词', subj: 'chinese', skill: 'W' },
     cn_wrong:       { n: '病句与标点判断', subj: 'chinese', skill: 'W' },
-    /* 英语（11 类） */
+    /* 英语（12 类） */
+    en_letter:      { n: '字母基础·认读配对', subj: 'english', skill: 'R' },
     en_listen_word: { n: '听音选词·听音选图', subj: 'english', skill: 'L' },
     en_listen_sent: { n: '听句选义·听对话选答语', subj: 'english', skill: 'L' },
     en_say_word:    { n: '单词跟读', subj: 'english', skill: 'S' },
@@ -406,6 +408,76 @@
       hint: '先找开头的单词（谁 / What / Where）。' });
   }
 
+  /* ---- 拼音基础（一年级语文从最简单的声母/韵母/整体认读开始） ---- */
+  var PY_SM = 'b p m f d t n l g k h j q x zh ch sh r z c s y w'.split(' ');
+  var PY_DM = 'a o e i u ü'.split(' ');
+  var PY_FM = 'ai ei ui ao ou iu ie üe er an en in un ün ang eng ing ong'.split(' ');
+  var PY_ZT = 'zhi chi shi ri zi ci si yi wu yu ye yue yuan yin yun ying'.split(' ');
+  var PY_META = {
+    sm: ['声母', 'b p m f … 一共 23 个，站在音节的开头。', '声母像“开头的辅音朋友”，韵母才是音节的尾巴。'],
+    ym: ['韵母', 'a o e i u ü 是单韵母，ai ei ui 等是复韵母。', '韵母读起来声音又长又响，一般跟在声母后面。'],
+    zt: ['整体认读音节', 'zhi chi shi … ying 共 16 个，要整个一起认，不用拼。', '整体认读音节不用拼，一眼认出直接读。'],
+    fm: ['复韵母', 'ai ei ui ao ou iu ie üe er 由两个字母合起来读一个音。', '复韵母是两个字母“手拉手”读成一个音。'],
+    hb: ['后鼻韵母', 'ang eng ing ong 结尾带 g，鼻音更长。', '前鼻韵母尾巴是 n，后鼻韵母尾巴是 ng。']
+  };
+  function pyMake(kind, d) {
+    var right, pool;
+    if (kind === 'sm')      { right = pick(PY_SM); pool = PY_DM.concat(PY_FM, PY_ZT); }
+    else if (kind === 'ym') { right = pick(PY_DM.concat(PY_FM)); pool = PY_SM.concat(PY_ZT); }
+    else if (kind === 'zt') { right = pick(PY_ZT); pool = PY_SM.concat(PY_DM, PY_FM); }
+    else if (kind === 'fm') { right = pick(PY_FM); pool = PY_SM.concat(PY_DM, PY_ZT); }
+    else                    { right = pick(PY_FM.slice(16)); pool = PY_SM.concat(PY_DM, PY_FM.slice(0, 16), PY_ZT); }
+    var m = PY_META[kind];
+    var opts = shuf([right].concat(distract(pool, right, 3)));
+    return mk({ id: 'cn_py_base-' + kind + '-' + right,
+      subj: 'chinese', ty: 'cn_py_base', skill: 'R', g: 1, d: d, k: 'c',
+      stem: '下面哪个是' + m[0] + '？', opts: opts, ans: opts.indexOf(right),
+      aud: right, al: 'zh', why: right + ' 是' + m[0] + '。' + m[1], hint: m[2] });
+  }
+  function cnPyBase(grade, d) {
+    var kinds = d === 1 ? ['sm', 'ym', 'zt'] : ['sm', 'ym', 'zt', 'fm', 'hb'];
+    return pyMake(pick(kinds), d);
+  }
+
+  /* ---- 字母基础（一年级英语从认字母、大小写配对开始） ---- */
+  var AB_LO = 'abcdefghijklmnopqrstuvwxyz'.split('');
+  var AB_UP = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'.split('');
+  var VOWELS = 'aeiou'.split('');
+  function enLetter(grade, d) {
+    var kinds = d === 1 ? ['up', 'pair'] : (d === 2 ? ['pair', 'next', 'vowel'] : ['pair', 'next', 'prev', 'vowel']);
+    var kind = pick(kinds), i = R(0, 25);
+    if (kind === 'next') i = Math.min(i, 24);          /* z 的下一个越界，回退 */
+    if (kind === 'prev') i = Math.max(i, 1);           /* a 的前一个越界，回退 */
+    var right, pool, stem, why;
+    if (kind === 'up') {
+      right = AB_UP[i]; pool = AB_UP;
+      stem = '下面哪个是大写字母？先找到「' + AB_LO[i] + '」的大写。';
+      why = AB_LO[i] + ' 的大写是 ' + right + '。';
+    } else if (kind === 'pair') {
+      right = AB_LO[i]; pool = AB_LO;
+      stem = '大写 ' + AB_UP[i] + ' 的小写搭档是哪个？';
+      why = AB_UP[i] + ' 的小写搭档是 ' + right + '。';
+    } else if (kind === 'next') {
+      right = AB_LO[i + 1]; pool = AB_LO;
+      stem = '字母表里 ' + AB_LO[i] + ' 的下一个是哪个？';
+      why = '按 a b c … z 的顺序，' + AB_LO[i] + ' 后面是 ' + right + '。';
+    } else if (kind === 'prev') {
+      right = AB_LO[i - 1]; pool = AB_LO;
+      stem = '字母表里 ' + AB_LO[i] + ' 的前一个是哪个？';
+      why = '按 a b c … z 的顺序，' + AB_LO[i] + ' 前面是 ' + right + '。';
+    } else {
+      right = pick(VOWELS); pool = AB_LO.filter(function (c) { return VOWELS.indexOf(c) < 0; });
+      stem = '下面哪个是元音字母？';
+      why = 'a e i o u 是 5 个元音字母，' + right + ' 是其中之一。';
+    }
+    var opts = shuf([right].concat(distract(pool, right, 3)));
+    return mk({ id: 'en_letter-' + kind + '-' + AB_LO[i],
+      subj: 'english', ty: 'en_letter', skill: 'R', g: 1, d: d, k: 'c',
+      stem: stem, opts: opts, ans: opts.indexOf(right),
+      aud: kind === 'pair' ? AB_UP[i] : right, al: 'en',
+      why: why, hint: '大声念一念字母表：a b c d e …' });
+  }
+
   /* ================= 综合 ================= */
 
   var GNKEY = { gn_life: 'life', gn_sci: 'sci', gn_history: 'history', gn_safe: 'safe', gn_cult: 'cult' };
@@ -423,10 +495,12 @@
   /* ================= 统一入口 ================= */
 
   var BUILD = {
+    cn_py_base: cnPyBase,
     cn_pinyin: cnPinyin, cn_write: cnWrite, cn_char: cnCharListen, cn_text: cnText, cn_poly: cnPoly,
     cn_shape: cnShape, cn_syn: cnSyn, cn_poem: cnPoem, cn_idiom: cnIdiom, cn_fill: cnFill,
     cn_wrong: cnWrong, cn_read: cnRead, cn_picture: function (g, d) { return cnSpeak(g, d, true); },
     cn_talk: function (g, d) { return cnSpeak(g, d, false); },
+    en_letter: enLetter,
     en_listen_word: enListenWord, en_listen_sent: enListenSent, en_say_word: function (g, d) { return enSay(g, d, false); },
     en_say_sent: function (g, d) { return enSay(g, d, true); }, en_read_pic: enReadPic, en_read_ipa: enIpa,
     en_read_phon: enPhon, en_read_gram: enGram, en_write_spell: enSpell, en_write_trans: enTrans,
@@ -442,6 +516,7 @@
   function rowCount(ty, grade) {
     if (!TYPES[ty]) return 0;
     if (ty.indexOf('gn_') === 0) return (BANK_GN[GNKEY[ty]] || []).filter(function (r) { return r[3] <= grade; }).length;
+    if (ty === 'cn_py_base') return PY_SM.length;     /* 固定素材池，任何年级都可用 */
     if (ty === 'cn_pinyin' || ty === 'cn_write' || ty === 'cn_char') return cnChars(grade).length;
     if (ty === 'cn_text') return BANK_CN.LISTEN.filter(function (r) { return r[0] <= grade; }).length;
     if (ty === 'cn_poly') return BANK_CN.POLY.filter(function (r) { return r[5] <= grade; }).length;
@@ -455,6 +530,7 @@
     if (ty === 'cn_picture') return BANK_CN.PICTURE.filter(function (r) { return r[0] <= grade; }).length;
     if (ty === 'cn_talk') return BANK_CN.TALK.filter(function (r) { return r[0] <= grade; }).length;
     if (ty.indexOf('en_') === 0) {
+      if (ty === 'en_letter') return AB_LO.length;
       if (ty === 'en_listen_sent' || ty === 'en_say_sent' || ty === 'en_write_order') return BANK_EN.SENT.filter(function (r) { return r[2] <= grade; }).length;
       if (ty === 'en_read_ipa' || ty === 'en_read_phon') return BANK_EN.PHON.filter(function (r) { return r[3] <= grade; }).length;
       if (ty === 'en_read_gram') return BANK_EN.GRAM.filter(function (r) { return r[3] <= grade; }).length;
