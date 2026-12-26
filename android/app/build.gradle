@@ -27,13 +27,20 @@ android {
         resourceConfigurations += ['zh-rCN']
     }
 
-    if (hasKeystore) {
-        signingConfigs {
+    signingConfigs {
+        debug {
+            // minSdk 24 时 AGP 默认关闭 v1，强制开启以兼容部分厂商安装器对 META-INF/MANIFEST.MF 的检查
+            enableV1Signing true
+            enableV2Signing true
+        }
+        if (hasKeystore) {
             release {
                 storeFile file(keystoreProps.getProperty('storeFile').replace('$HOME', System.getProperty('user.home')))
                 storePassword keystoreProps.getProperty('storePassword')
                 keyAlias keystoreProps.getProperty('keyAlias')
                 keyPassword keystoreProps.getProperty('keyPassword')
+                enableV1Signing true
+                enableV2Signing true
             }
         }
     }
@@ -47,7 +54,8 @@ android {
             minifyEnabled false          // 前端是静态资源，无需混淆，换取构建稳定与可调试
             shrinkResources false
             proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
-            if (hasKeystore) signingConfig signingConfigs.release
+            // 无独立 keystore 时退回 debug 签名（默认启用 v1+v2，兼容厂商安装器对 META-INF/MANIFEST.MF 的检查）
+            signingConfig hasKeystore ? signingConfigs.release : signingConfigs.debug
         }
     }
 

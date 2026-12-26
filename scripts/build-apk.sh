@@ -70,6 +70,17 @@ REL="$(find app/build/outputs/apk/release -name '*.apk' 2>/dev/null | head -1 ||
 VER="$(grep -m1 "versionName" app/build.gradle | sed -E "s/.*versionName[[:space:]]+'([^']+)'.*/\1/")"
 [ -n "$DBG" ] && cp "$DBG" "$OUT/AnswerGate-Quest-v${VER:-4.0.0}-debug.apk"
 [ -n "$REL" ] && cp "$REL" "$OUT/AnswerGate-Quest-v${VER:-4.0.0}-release.apk"
+
+# ---------- 签名校验（防止产出无签名包，部分厂商安装器会报“安装包没有签名文件”） ----------
+APKSIGNER="$SDK/build-tools/34.0.0/apksigner"
+[ -x "$APKSIGNER" ] || APKSIGNER="$SDK/build-tools/34.0.0/apksigner.bat"
+if [ -x "$APKSIGNER" ]; then
+  for APK in "$OUT/AnswerGate-Quest-v${VER:-4.0.0}-debug.apk" "$OUT/AnswerGate-Quest-v${VER:-4.0.0}-release.apk"; do
+    [ -f "$APK" ] || continue
+    "$APKSIGNER" verify --min-sdk-version 23 "$APK" || { echo "!! 签名校验失败：$APK"; exit 1; }
+    echo "==> 签名通过：$(basename "$APK")"
+  done
+fi
 echo
 echo "==> 产物目录：$OUT"
 ls -lh "$OUT"/*.apk 2>/dev/null || true
