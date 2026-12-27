@@ -144,6 +144,9 @@ html, body { height: 100%; overflow: hidden; }
   .ov-card { max-width: 620px; margin: 0 auto; max-height: 100%; overflow-y: auto; }
   .ov-btns { flex-direction: row; }
   .ov-b { flex: 1; min-height: 52px; }
+  .pr-body > .pf-row { min-width: 0; }
+  .pr-body > .pf-row-full, .pr-body > .pr-note { grid-column: 1 / -1; }
+  #prModBox:empty { display: none; }
   .b-over { padding: 10px 14px; }
   .b-over-card { max-width: 640px; padding: 14px; display: grid; grid-template-columns: 1.05fr 1fr; gap: 10px; text-align: left; align-items: center; }
   .b-over-title { font-size: 24px; grid-column: 1 / -1; }
@@ -171,6 +174,21 @@ html, body { height: 100%; overflow: hidden; }
   .b-voice-target { font-size: 22px; padding: 6px; }
   .b-tag { font-size: 11px; }
   .m-node { width: 180px; min-height: 104px; }
+  /* 横屏矮屏弹窗一屏可见：标题/信息/按钮均不被裁切 */
+  .ov { padding: 6px max(12px, env(safe-area-inset-right)) 6px max(12px, env(safe-area-inset-left)); }
+  .ov-card { padding: 10px 16px; max-height: 100%; }
+  .ov-h { font-size: 18px; margin-bottom: 4px; }
+  .ov-row { font-size: 12px; line-height: 1.35; padding: 3px 2px; }
+  .ov-warn { font-size: 11.5px; line-height: 1.35; padding: 4px 8px; margin-top: 4px; }
+  .ov-btns { margin-top: 8px; }
+  .ov-b { min-height: 44px; font-size: 15px; padding: 0 8px; }
+  .pr-body { gap: 6px 10px; }
+  .pf-lb { font-size: 12.5px; margin: 2px 0 3px; }
+  .pf-gs, .pf-avs { gap: 5px; }
+  .pf-gb, .pf-avb { min-width: 40px; min-height: 38px; font-size: 14px; padding: 0 6px; }
+  .pr-note { font-size: 12px; line-height: 1.35; margin-top: 4px; }
+  .pr-types { max-height: 88px; }
+  .pr-type { min-height: 34px; font-size: 12.5px; }
 }
 
 /* ============ 1. 关卡舞台（游戏场景） ============ */
@@ -393,12 +411,12 @@ html, body { height: 100%; overflow: hidden; }
 }
 /* 矮屏再压一档，保证键盘 + 按钮 + 说明全部可见 */
 @media (orientation: landscape) and (max-height: 420px) {
-  .g-pin { gap: 2px 12px; padding: 9px 14px; }
+  .g-pin { gap: 2px 12px; padding: 7px 12px; }
   .g-pin-t { font-size: 18px; }
   .g-pin-d { font-size: 11.5px; line-height: 1.4; margin: 1px 0 5px; }
-  .g-pad { gap: 5px; }
-  .g-padb { min-height: 40px; font-size: 16px; }
-  .g-pin .ov-b { min-height: 44px; font-size: 15px; }
+  .g-pad { gap: 4px; }
+  .g-padb { min-height: 36px; font-size: 15px; }
+  .g-pin .ov-b { min-height: 42px; font-size: 15px; }
 }
 
 /* ==== V611-LAYER-BEGIN ====
@@ -706,19 +724,21 @@ html, body { height: 100%; overflow: hidden; }
 
 @keyframes overFade { from { opacity: 0; } to { opacity: 1; } }
 @keyframes spotIn { from { opacity: 0; transform: translate(-50%, -50%) scale(.55); } to { opacity: 1; transform: translate(-50%, -50%) scale(1); } }
+@keyframes spotOut { from { opacity: 1; } to { opacity: 0; } }
 @keyframes overDetailIn { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: translateY(0); } }
 #screen-battle .b-over {
   background: radial-gradient(circle at 50% 40%, rgba(255, 246, 196, .24) 0%, rgba(255, 246, 196, .08) 18%, rgba(10, 6, 26, .74) 46%, rgba(10, 6, 26, .92) 100%);
   animation: overFade .35s ease both;
 }
 #screen-battle .b-over::before {
-  content: ''; position: absolute; left: 50%; top: 40%; pointer-events: none;
+  content: ''; position: absolute; left: 50%; top: 40%; z-index: 0; pointer-events: none;
   width: min(52vh, 260px); aspect-ratio: 1; border-radius: 50%;
   border: 4px solid rgba(255, 243, 176, .72);
   background: radial-gradient(circle, rgba(255, 247, 200, .16), transparent 70%);
   box-shadow: 0 0 40px rgba(255, 220, 120, .35);
-  animation: spotIn .45s ease both;
+  animation: spotIn .45s ease both, spotOut .4s ease 1.05s forwards;
 }
+#screen-battle .b-over-card { position: relative; z-index: 1; }
 #screen-battle .b-over-card.in { animation: rise .34s ease .06s both; }
 #screen-battle .b-over-scroll { display: inline-block; margin-right: 6px; }
 #screen-battle .b-stars b:nth-child(1) { animation-delay: .12s; }
@@ -781,8 +801,12 @@ html, body { height: 100%; overflow: hidden; }
   .b-bridge-chest { font-size: 42px; top: 40%; }
   .b-bridge-bg.b-mid { font-size: 30px; }
 }
+@media (orientation: landscape) and (max-height: 420px) {
+  #screen-battle .b-over::before { width: min(38vh, 180px); }
+}
 @media (prefers-reduced-motion: reduce) {
   .b-bridge { animation: none; }
+  #screen-battle .b-over::before { display: none; }
   .b-bridge-plank, .b-bridge-hero, .b-bridge-rope, .b-bridge-chest, .b-bridge-bg,
   #screen-battle .b-over, #screen-battle .b-over::before, #screen-battle .b-over-card.in,
   #screen-battle .b-over-grid, #screen-battle .b-over-msg, #screen-battle .b-over-btns { animation: none; }

@@ -32,7 +32,7 @@
 
   function show(subj) {
     mount();
-    if (subj) cur = subj;
+    cur = subj || cur || CONTENT.order[0];
     var sub = CONTENT.subject(cur);
     var elTitle = document.getElementById('mTitle'), elMeta = document.getElementById('mMeta');
     var elDiff = document.getElementById('mDiff'), elMods = document.getElementById('mMods'), elTrack = document.getElementById('mTrack');

@@ -378,8 +378,8 @@ const gradle = fs.readFileSync(path.join(root, 'android/app/build.gradle'), 'utf
 const mainJava = fs.readFileSync(path.join(root, 'android/app/src/main/java/com/answergate/quest/MainActivity.java'), 'utf8');
 ok(/android:screenOrientation="sensorLandscape"/.test(mani), '清单未锁定横屏 sensorLandscape');
 const vcs = +(gradle.match(/versionCode (\d+)/) || [0, 0])[1];
-ok(vcs >= 74 && /versionName '6\.3\.3'/.test(gradle), '版本号未升到 74 / 6.3.3（当前 ' + vcs + '）');
-ok(/\\"version\\":\\"6\.3\.3\\"/.test(mainJava), '原生 appInfo 版本号未同步 6.3.3');
+ok(vcs >= 75 && /versionName '6\.3\.4'/.test(gradle), '版本号未升到 75 / 6.3.4（当前 ' + vcs + '）');
+ok(/\\"version\\":\\"6\.3\.4\\"/.test(mainJava), '原生 appInfo 版本号未同步 6.3.4');
 ok(/@media \(orientation: landscape\)/.test(fsx), 'v6.css 缺横屏布局层');
 ok(/@media \(orientation: portrait\)/.test(fsx), 'v6.css 缺竖屏回退层');
 ok(/\.b-stage\s*\{[^}]*position:\s*absolute;\s*inset:\s*0/.test(fsx), '战斗舞台未改成铺满整屏的背景层');
@@ -658,6 +658,18 @@ Object.keys(win.QGEN.types).forEach(function (ty) {
 ok(v61_bad.length === 0, '参考答案文本异常：' + v61_bad.slice(0, 8).join(' , '));
 const v61_sayq = win.QGEN.one('cn_talk', 3, 2, []);
 ok(v61_sayq && v61_sayq.ansText && v61_sayq.ansText.length > 1, '口语题没有可用的示范说法文案：' + JSON.stringify(v61_sayq && v61_sayq.ansText));
+
+/* v6.3.4 真机横屏弹窗修复：一屏可见 / 选项分组对齐 / 聚光圈不遮卡片 / 全跳过不判全对 */
+const prjs = fs.readFileSync(path.join(root, 'game/www/js/practice.js'), 'utf8');
+ok(/'<div class="pf-row"><label class="pf-lb">'/.test(prjs), '自由/专项练习 pickRow 未包成 .pf-row，横屏双列会标签与按钮错位');
+ok(/\.pr-body > \.pf-row-full,\s*\.pr-body > \.pr-note\s*\{\s*grid-column:\s*1 \/ -1/.test(fsx), '专项练习题型区与备注未跨两列');
+ok(/@media \(orientation: landscape\) and \(max-height: 400px\)[\s\S]{0,1800}\.ov-card\s*\{\s*padding:\s*10px 16px/.test(fsx), '横屏矮屏弹窗未压缩内边距，按钮会被裁出屏幕');
+ok(/\.ov-warn\s*\{/.test(fsx), '关卡确认警告行缺少样式');
+ok(/#screen-battle \.b-over::before\s*\{[^}]*z-index:\s*0[^}]*spotOut/.test(fsx), '结算聚光圈未置于卡片背后并在结算稳定态淡出');
+ok(/#screen-battle \.b-over-card\s*\{\s*position:\s*relative;\s*z-index:\s*1/.test(fsx), '结算卡片未显式高于聚光圈');
+ok(/S\.wrong === 0 && \(S\.skip \|\| 0\) === 0/.test(bjs), '全跳过会被判成「全部答对」并计入完美记录');
+ok(/@media \(orientation: landscape\) and \(max-height: 420px\)[\s\S]{0,600}\.g-padb\s*\{\s*min-height:\s*36px/.test(fsx), '家长密码浮层数字键过高，一加15 横屏底部圆角被裁');
+ok(/pic:\s*toEn \? \(t\[2\] \|\| ''\) : ''/.test(fs.readFileSync(path.join(root, 'game/www/js/qgen.js'), 'utf8')), '英译中题仍带数字图提示，直接泄题');
 
 /* v6：全局 undefined 泄漏 */
 ok(win.__undef.length === 0, '界面/提示里泄漏了 undefined：\n    ' + win.__undef.slice(0, 8).join('\n    '));

@@ -15,8 +15,8 @@
   }
 
   function pickRow(label, items, key) {
-    return '<label class="pf-lb">' + label + '</label><div class="pf-gs" data-pick="' + key + '">' +
-      items.map(function (it, i) { return '<button class="pf-gb' + (i === 0 ? ' on' : '') + '" data-v="' + it.v + '">' + it.n + '</button>'; }).join('') + '</div>';
+    return '<div class="pf-row"><label class="pf-lb">' + label + '</label><div class="pf-gs" data-pick="' + key + '">' +
+      items.map(function (it, i) { return '<button class="pf-gb' + (i === 0 ? ' on' : '') + '" data-v="' + it.v + '">' + it.n + '</button>'; }).join('') + '</div></div>';
   }
   function wire(ov, key, cb) {
     var box = ov.querySelector('[data-pick="' + key + '"]');
@@ -75,8 +75,8 @@
     }
     var tabs = s === 'math' ? [{ k: 'W', n: '全部题型' }] : [{ k: 'L', n: '👂 听' }, { k: 'S', n: '🗣 说' }, { k: 'R', n: '📖 读' }, { k: 'W', n: '✍️ 写' }];
     var state = { sk: tabs[0].k, ty: null, d: Store.difficulty(s, null), n: 10 };
-    var body = '<div class="pf-gs" data-pick="sk">' + tabs.map(function (t, i) { return '<button class="pf-gb' + (i === 0 ? ' on' : '') + '" data-v="' + t.k + '">' + t.n + '</button>'; }).join('') + '</div>' +
-      '<div class="pr-types" id="spTypes"></div>' +
+    var body = '<div class="pf-row pf-row-full"><div class="pf-gs" data-pick="sk">' + tabs.map(function (t, i) { return '<button class="pf-gb' + (i === 0 ? ' on' : '') + '" data-v="' + t.k + '">' + t.n + '</button>'; }).join('') + '</div>' +
+      '<div class="pr-types" id="spTypes"></div></div>' +
       pickRow('难度', [{ v: 1, n: '简单' }, { v: 2, n: '普通' }, { v: 3, n: '困难' }], 'diff') +
       pickRow('题量', [{ v: 10, n: '10 题' }, { v: 20, n: '20 题' }, { v: 30, n: '30 题' }, { v: 0, n: '不限（自己停）' }], 'count') +
       '<div class="pr-note" id="spNote"></div>';

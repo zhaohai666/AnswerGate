@@ -1003,7 +1003,7 @@
     var secs = Math.round((Date.now() - S.started) / 1000);
     var rate = S.right / Math.max(1, S.right + S.wrong + (S.skip || 0));
     var stars = rate >= 0.9 ? 3 : (rate >= 0.7 ? 2 : 1);      // 完成题量必为 1★ 以上，不设门槛
-    var perfect = S.wrong === 0 && S.target >= 8;
+    var perfect = S.wrong === 0 && (S.skip || 0) === 0 && S.right >= S.target && S.target >= 8;
     var rec = {
       t: Date.now(), mode: S.mode, subj: S.subj, mod: S.mod, level: S.level, grade: S.grade, d: S.diff,
       sec: secs, n: S.right + S.wrong + (S.skip || 0), right: S.right, rate: Math.round(rate * 100), combo: S.best, stars: stars

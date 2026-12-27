@@ -162,6 +162,7 @@ body.theme-science { --c1:#FF9F2E; --c2:#4A2603; --c3:#FFD9A0; --glow:#FFB65E; -
 .ov-b.danger { background: linear-gradient(180deg, #FF7A6B, #C63C2E); color: #fff; box-shadow: 0 5px 0 #7E2118; }
 .ov-b:active { transform: translateY(3px); box-shadow: 0 1px 0 rgba(90, 50, 0, .3); }
 .ov-txt { font-size: 14px; line-height: 1.6; opacity: .88; margin: 2px 0 4px; }
+.ov-warn { font-size: 12.5px; line-height: 1.4; text-align: left; padding: 5px 8px; margin-top: 6px; border-radius: 8px; background: rgba(255, 196, 60, .22); color: #6B3B00; }
 
 /* 家长密码数字键盘 */
 .g-pad { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin: 2px 0 14px; }

@@ -393,7 +393,8 @@
     var right = toEn ? t[0] : t[1];
     return mk({ subj: 'english', ty: 'en_write_trans', skill: 'W', g: Math.min(t[3], grade), d: d, k: 'c',
       stem: toEn ? ('选出“' + t[1] + '”的英文单词。') : ('「' + t[0] + '」是什么意思？'),
-      opts: opts, ans: opts.indexOf(right), aud: t[0], al: 'en', pic: t[2] || '',
+      /* 仅「中译英」配图提示；「英译中」配 9️⃣ 这类数字图会直接泄题且渲染成灰色方块 */
+      opts: opts, ans: opts.indexOf(right), aud: t[0], al: 'en', pic: toEn ? (t[2] || '') : '',
       why: t[0] + ' = ' + t[1], hint: '先想中文意思，再找对应的英文。' });
   }
 
