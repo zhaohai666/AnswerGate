@@ -189,6 +189,7 @@
 .pf-avb { font-size: 24px; }
 .pf-gb.on, .pf-avb.on { background: #FFD166; color: #3a2600; }
 .pf-gr { font-size: 14px; line-height: 1.6; background: rgba(0,0,0,.24); border-radius: 14px; padding: 10px; margin-top: 10px; }
+.pf-gr:empty { display: none; }
 
 /* ---------------- 练习选择 ---------------- */
 .pr-body { display: block; }

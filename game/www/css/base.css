@@ -142,11 +142,15 @@ body.theme-science { --c1:#FF9F2E; --c2:#4A2603; --c3:#FFD9A0; --glow:#FFB65E; -
 .hide { display: none !important; }
 
 /* ---------- 弹框（关卡确认 / 专项与自由练习 / 添加孩子 / 确认删除 / 家长密码） ---------- */
+/* 兜底：任何视口（含软键盘压缩后）卡片超高都可滚动，绝不允许裁掉顶/底够不到按钮 */
 .ov {
-  position: fixed; inset: 0; z-index: 60; display: flex; align-items: center; justify-content: center;
+  position: fixed; inset: 0; z-index: 60; display: flex;
+  overflow-y: auto; -webkit-overflow-scrolling: touch;
   padding: 16px max(16px, env(safe-area-inset-right)) 16px max(16px, env(safe-area-inset-left));
   background: rgba(8, 4, 24, .74); animation: ovFade .2s ease both;
 }
+/* margin:auto 代替 align/justify center：卡片高于视口时自动贴边且完整可滚动 */
+.ov > .ov-card { flex: none; margin: auto; }
 @keyframes ovFade { from { opacity: 0 } }
 .ov-h { font-size: 21px; font-weight: 900; margin-bottom: 10px; }
 .ov-row { display: flex; gap: 12px; justify-content: space-between; text-align: left; font-size: 13.5px; line-height: 1.5; padding: 6px 2px; border-bottom: 1px dashed rgba(90, 50, 0, .16); }

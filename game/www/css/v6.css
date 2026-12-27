@@ -141,7 +141,7 @@ html, body { height: 100%; overflow: hidden; }
 
   /* 浮层（关卡确认 / 勋章详情 / 二次确认）双栏化 */
   .ov { padding: 12px max(16px, env(safe-area-inset-right)); }
-  .ov-card { max-width: 620px; margin: 0 auto; max-height: 100%; overflow-y: auto; }
+  .ov-card { max-width: 620px; margin: auto; }
   .ov-btns { flex-direction: row; }
   .ov-b { flex: 1; min-height: 52px; }
   .pr-body > .pf-row { min-width: 0; }
@@ -176,12 +176,22 @@ html, body { height: 100%; overflow: hidden; }
   .m-node { width: 180px; min-height: 104px; }
   /* 横屏矮屏弹窗一屏可见：标题/信息/按钮均不被裁切 */
   .ov { padding: 6px max(12px, env(safe-area-inset-right)) 6px max(12px, env(safe-area-inset-left)); }
-  .ov-card { padding: 10px 16px; max-height: 100%; }
-  .ov-h { font-size: 18px; margin-bottom: 4px; }
+  .ov-card { padding: 8px 14px; }
+  .ov-h { font-size: 17px; margin-bottom: 3px; }
   .ov-row { font-size: 12px; line-height: 1.35; padding: 3px 2px; }
   .ov-warn { font-size: 11.5px; line-height: 1.35; padding: 4px 8px; margin-top: 4px; }
-  .ov-btns { margin-top: 8px; }
-  .ov-b { min-height: 44px; font-size: 15px; padding: 0 8px; }
+  .ov-btns { margin-top: 7px; }
+  .ov-b { min-height: 40px; font-size: 15px; padding: 0 8px; }
+  /* 保存弹框（添加/编辑孩子）双栏压缩：左昵称+年级+能力，右头像，按钮整行 */
+  .pf-grid2 { display: grid; grid-template-columns: 1.15fr 1fr; gap: 6px 18px; align-items: start; text-align: left; }
+  .pf-grid2 .pf-lb { margin: 5px 0 3px; font-size: 12.5px; }
+  .pf-grid2 .pf-lb:first-child { margin-top: 0; }
+  .pf-grid2 .pf-in { min-height: 36px; font-size: 16px; }
+  .pf-grid2 .pf-gs { gap: 4px; }
+  .pf-grid2 .pf-gb { min-width: 34px; min-height: 32px; font-size: 14px; }
+  .pf-grid2 .pf-avs { gap: 4px; }
+  .pf-grid2 .pf-avb { min-width: 38px; min-height: 34px; font-size: 19px; }
+  .pf-grid2 .pf-gr { font-size: 11px; line-height: 1.4; padding: 5px 8px; margin-top: 5px; max-height: 56px; overflow-y: auto; }
   .pr-body { gap: 6px 10px; }
   .pf-lb { font-size: 12.5px; margin: 2px 0 3px; }
   .pf-gs, .pf-avs { gap: 5px; }

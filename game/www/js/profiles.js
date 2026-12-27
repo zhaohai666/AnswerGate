@@ -61,11 +61,17 @@
     var ov = U.el('div', 'ov');
     ov.innerHTML = '<div class="ov-card">' +
       '<div class="ov-h">' + (id ? '✎ 编辑档案' : '＋ 添加孩子') + '</div>' +
-      '<label class="pf-lb">昵称</label><input class="pf-in" id="pfName" maxlength="8" value="' + esc(p.name) + '" placeholder="最多 8 个字">' +
-      '<label class="pf-lb">年级（决定出题范围，绝不超纲）</label>' +
-      '<div class="pf-gs" id="pfGs">' + [1, 2, 3, 4, 5, 6].map(function (g) { return '<button class="pf-gb' + (g === p.grade ? ' on' : '') + '" data-g="' + g + '">' + g + '</button>'; }).join('') + '</div>' +
-      '<div class="pf-gr" id="pfGr">' + (GRADE.capabilityText ? GRADE.capabilityText(p.grade) : '') + '</div>' +
-      '<label class="pf-lb">头像</label><div class="pf-avs" id="pfAvs">' + Store.avatars.map(function (a) { return '<button class="pf-avb' + (a === p.avatar ? ' on' : '') + '" data-a="' + a + '">' + a + '</button>'; }).join('') + '</div>' +
+      '<div class="pf-grid2">' +
+        '<div class="pf-col">' +
+          '<label class="pf-lb">昵称</label><input class="pf-in" id="pfName" maxlength="8" value="' + esc(p.name) + '" placeholder="最多 8 个字">' +
+          '<label class="pf-lb">年级（决定出题范围，绝不超纲）</label>' +
+          '<div class="pf-gs" id="pfGs">' + [1, 2, 3, 4, 5, 6].map(function (g) { return '<button class="pf-gb' + (g === p.grade ? ' on' : '') + '" data-g="' + g + '">' + g + '</button>'; }).join('') + '</div>' +
+          '<div class="pf-gr" id="pfGr">' + (GRADE.capabilityText ? GRADE.capabilityText(p.grade) : '') + '</div>' +
+        '</div>' +
+        '<div class="pf-col">' +
+          '<label class="pf-lb">头像</label><div class="pf-avs" id="pfAvs">' + Store.avatars.map(function (a) { return '<button class="pf-avb' + (a === p.avatar ? ' on' : '') + '" data-a="' + a + '">' + a + '</button>'; }).join('') + '</div>' +
+        '</div>' +
+      '</div>' +
       '<div class="ov-btns"><button class="ov-b main" id="pfOk">保存</button><button class="ov-b" id="pfNo">取消</button></div>' +
       '</div>';
     document.getElementById('app').appendChild(ov);

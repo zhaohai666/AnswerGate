@@ -378,8 +378,8 @@ const gradle = fs.readFileSync(path.join(root, 'android/app/build.gradle'), 'utf
 const mainJava = fs.readFileSync(path.join(root, 'android/app/src/main/java/com/answergate/quest/MainActivity.java'), 'utf8');
 ok(/android:screenOrientation="sensorLandscape"/.test(mani), '清单未锁定横屏 sensorLandscape');
 const vcs = +(gradle.match(/versionCode (\d+)/) || [0, 0])[1];
-ok(vcs >= 75 && /versionName '6\.3\.4'/.test(gradle), '版本号未升到 75 / 6.3.4（当前 ' + vcs + '）');
-ok(/\\"version\\":\\"6\.3\.4\\"/.test(mainJava), '原生 appInfo 版本号未同步 6.3.4');
+ok(vcs >= 76 && /versionName '6\.3\.5'/.test(gradle), '版本号未升到 76 / 6.3.5（当前 ' + vcs + '）');
+ok(/\\"version\\":\\"6\.3\.5\\"/.test(mainJava), '原生 appInfo 版本号未同步 6.3.5');
 ok(/@media \(orientation: landscape\)/.test(fsx), 'v6.css 缺横屏布局层');
 ok(/@media \(orientation: portrait\)/.test(fsx), 'v6.css 缺竖屏回退层');
 ok(/\.b-stage\s*\{[^}]*position:\s*absolute;\s*inset:\s*0/.test(fsx), '战斗舞台未改成铺满整屏的背景层');
@@ -663,7 +663,10 @@ ok(v61_sayq && v61_sayq.ansText && v61_sayq.ansText.length > 1, '口语题没有
 const prjs = fs.readFileSync(path.join(root, 'game/www/js/practice.js'), 'utf8');
 ok(/'<div class="pf-row"><label class="pf-lb">'/.test(prjs), '自由/专项练习 pickRow 未包成 .pf-row，横屏双列会标签与按钮错位');
 ok(/\.pr-body > \.pf-row-full,\s*\.pr-body > \.pr-note\s*\{\s*grid-column:\s*1 \/ -1/.test(fsx), '专项练习题型区与备注未跨两列');
-ok(/@media \(orientation: landscape\) and \(max-height: 400px\)[\s\S]{0,1800}\.ov-card\s*\{\s*padding:\s*10px 16px/.test(fsx), '横屏矮屏弹窗未压缩内边距，按钮会被裁出屏幕');
+ok(/@media \(orientation: landscape\) and \(max-height: 400px\)[\s\S]{0,1800}\.ov-card\s*\{\s*padding:\s*8px 14px/.test(fsx), '横屏矮屏弹窗未压缩内边距，按钮会被裁出屏幕');
+ok(/\.ov\s*\{[^}]*overflow-y:\s*auto/.test(cssTxt), '弹窗容器缺少滚动兜底，卡片超高时按钮够不到');
+ok(/\.ov > \.ov-card\s*\{\s*flex:\s*none;\s*margin:\s*auto/.test(cssTxt), '弹窗卡片未用 margin:auto 居中，超高时顶部会被裁掉且无法滚动到');
+ok(/pf-grid2/.test(fs.readFileSync(path.join(root, 'game/www/js/profiles.js'), 'utf8')) && /\.pf-grid2\s*\{[^}]*grid-template-columns:\s*1\.15fr 1fr/.test(fsx), '保存弹框（添加/编辑孩子）未做双栏压缩，矮屏需要下拉才能看到保存按钮');
 ok(/\.ov-warn\s*\{/.test(fsx), '关卡确认警告行缺少样式');
 ok(/#screen-battle \.b-over::before\s*\{[^}]*z-index:\s*0[^}]*spotOut/.test(fsx), '结算聚光圈未置于卡片背后并在结算稳定态淡出');
 ok(/#screen-battle \.b-over-card\s*\{\s*position:\s*relative;\s*z-index:\s*1/.test(fsx), '结算卡片未显式高于聚光圈');
