@@ -378,8 +378,8 @@ const gradle = fs.readFileSync(path.join(root, 'android/app/build.gradle'), 'utf
 const mainJava = fs.readFileSync(path.join(root, 'android/app/src/main/java/com/answergate/quest/MainActivity.java'), 'utf8');
 ok(/android:screenOrientation="sensorLandscape"/.test(mani), '清单未锁定横屏 sensorLandscape');
 const vcs = +(gradle.match(/versionCode (\d+)/) || [0, 0])[1];
-ok(vcs >= 73 && /versionName '6\.3\.2'/.test(gradle), '版本号未升到 73 / 6.3.2（当前 ' + vcs + '）');
-ok(/\\"version\\":\\"6\.3\.2\\"/.test(mainJava), '原生 appInfo 版本号未同步 6.3.2');
+ok(vcs >= 74 && /versionName '6\.3\.3'/.test(gradle), '版本号未升到 74 / 6.3.3（当前 ' + vcs + '）');
+ok(/\\"version\\":\\"6\.3\.3\\"/.test(mainJava), '原生 appInfo 版本号未同步 6.3.3');
 ok(/@media \(orientation: landscape\)/.test(fsx), 'v6.css 缺横屏布局层');
 ok(/@media \(orientation: portrait\)/.test(fsx), 'v6.css 缺竖屏回退层');
 ok(/\.b-stage\s*\{[^}]*position:\s*absolute;\s*inset:\s*0/.test(fsx), '战斗舞台未改成铺满整屏的背景层');
@@ -406,8 +406,17 @@ ok(/inset:\s*0/.test(v67q) && /transform:\s*none/.test(v67q), 'V67 题面容器�
 ok(/#screen-battle \.b-q \.b-tool-say\s*\{[^}]*width:\s*auto/.test(v67b), '「读题」按钮仍固定 30px 宽，会竖排换行');
 ok(!/参考视频数学题板只呈算式/.test(fs.readFileSync(path.join(root, 'game/www/js/battle.js'), 'utf8')), '数学题板提示胶囊仍被屏蔽，与参考视频「💡 2+8=8+2」不符');
 ok(/#screen-battle \.b-stage \.b-sc-front\s*\{[^}]*linear-gradient\(180deg,\s*#B7E86C 0 10%/.test(v67b), '常规战斗地形不是整条连续草地+厚土层（双悬崖应仅属过桥层）');
+/* v6.3.3 审计修复：进度条避让胶囊 / 解析条紧凑 / 退格 / 演出定时器会话隔离 / 过桥终点 */
+ok(/#screen-battle \.b-prog-under\s*\{[^}]*var\(--stem-h/.test(v67b), '细进度条未按题板实测高度 --stem-h 下移，长题干会与提示胶囊重叠');
+ok(/#screen-battle \.b-q\.judge-on #bProgUnder\s*\{\s*opacity:\s*0/.test(v67b), '答错解析条未临时隐藏进度条，会与锤子叠在一起');
+ok(/#screen-battle \.b-q \.b-num-back\s*\{/.test(v67b), '数字键盘缺少退格按钮');
+ok(/\.b-intro\s*\{[^}]*pointer-events:\s*auto/.test(fsx), '开场演出层未拦截底层点击，看不见题面时可能误触');
+ok(/100%\s*\{\s*left:\s*84%/.test(fsx), '过桥主角终点未走到右崖宝箱');
+ok(/#screen-battle \.b-stars b\.off\s*\{\s*animation:\s*none/.test(fsx), '未获得的星仍播放砸落动画');
 /* v6.1.1 P0：舞台底色半透明（让全局 #bg 透出）/ 冲刺距离变量化 / 飘字锚定怪物 */
 const bjs = fs.readFileSync(path.join(root, 'game/www/js/battle.js'), 'utf8');
+ok(!/setTimeout\(/.test(bjs.replace(/function (later|fxLater)\(fn, ms\) \{[\s\S]*?\n  \}/g, '')), 'battle.js 仍有未纳入 SESSION 的裸 setTimeout');
+ok(/S\.skip\+\+/.test(bjs) && /S\.right \+ S\.wrong \+ \(S\.skip \|\| 0\)/.test(bjs), '跳过题未计入正确率分母，可白拿三星');
 const bgOnly = bg.slice(Math.max(0, bg.indexOf('.b-stage { position: absolute')));
 ok(/background:\s*linear-gradient\(180deg,\s*rgba\(/.test(bgOnly), '舞台底色仍是实色渐变，全局背景透不出来');
 ok(/\.b-stage\.night\s*\{\s*background:\s*linear-gradient\(180deg,\s*rgba\(/.test(fsx) && /\.b-stage\.lava\s*\{\s*background:\s*linear-gradient\(180deg,\s*rgba\(/.test(fsx) && /\.b-stage\.snow\s*\{\s*background:\s*linear-gradient\(180deg,\s*rgba\(/.test(fsx), '夜/雪/火场景未同步改半透明底色');

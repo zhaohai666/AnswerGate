@@ -14,9 +14,11 @@
   var sysFail = 0;              // 连续系统失败次数
   var SESSION = 0;              // 对局代号：退出/重开后作废旧回调，避免 S=null 崩溃
   var timers = [];              // 当前对局的逻辑定时器
+  var fxTimers = [];            // 纯演出/清理定时器，同样随对局作废，避免旧回调污染新局
   var root = null, el = {};
   var bridgeEl = null;          // 过关过桥演出层
   var introEl = null;           // 关卡开场演出层
+  var numBack = null;           // 数字键盘退格按钮
 
   var SKILL_NAME = { L: '听', S: '说', R: '读', W: '写' };
 
@@ -45,11 +47,30 @@
     timers.forEach(clearTimeout);
     timers = [];
   }
+  /** 演出层定时器：与 later() 一样绑定 SESSION，退出/重开时一并作废 */
+  function fxLater(fn, ms) {
+    var sid = SESSION;
+    var id = setTimeout(function () {
+      fxTimers = fxTimers.filter(function (t) { return t !== id; });
+      if (sid !== SESSION) return;
+      fn();
+    }, ms);
+    fxTimers.push(id);
+    return id;
+  }
+  function clearFxTimers() {
+    fxTimers.forEach(clearTimeout);
+    fxTimers = [];
+  }
   function invalidate() {
-    clearTimers(); closeBridge(); closeIntro();
-    /* 重开或退出时清掉残留结算层，避免上一局弹窗遮住新一局 */
+    clearTimers(); clearFxTimers(); closeBridge(); closeIntro();
+    /* 重开或退出时清掉残留结算层、彩带与特效粒子，避免上一局画面遮住新一局 */
     var ov = document.querySelector('#screen-battle .b-over');
     if (ov && ov.parentNode) ov.parentNode.removeChild(ov);
+    var cf = document.querySelector('#screen-battle .b-confetti');
+    if (cf && cf.parentNode) cf.parentNode.removeChild(cf);
+    if (el.fx) U.clear(el.fx);
+    numBack = null; numAutoTimer = null; numSubmit = null;
     SESSION++;
   }
 
@@ -139,7 +160,7 @@
     S = {
       cfg: cfg, subj: subj, mod: cfg.mod || null, mode: mode, level: level, grade: grade,
       diff: cfg.difficulty || Store.difficulty(subj, cfg.mod), qs: qs, target: qs.length,
-      i: 0, right: 0, wrong: 0, sys: 0, combo: 0, best: 0, coins: 0,
+      i: 0, right: 0, wrong: 0, skip: 0, sys: 0, combo: 0, best: 0, coins: 0,
       mons: mode === 'quest' ? CONTENT.monsters(subj, level) : [{ ico: '🎯', name: '练习靶', hp: qs.length, ghost: true }],
       mi: 0, hp: 0, started: Date.now(), caps: caps, stars: 0, mastered: 0
     };
@@ -182,7 +203,7 @@
       Sound.sfx(S.mon.boss ? 'boss' : 'spawn');
       if (S.mon.boss) Sound.sfx('prop');
       pop((ma ? '⚔️ ' : S.ico + ' ') + monLabel(S.mon, S.mi) + ' 出现！', 0, -60, '#FF9F2E');
-      if (S.mon.boss && el.stage) { el.stage.classList.add('bossin'); setTimeout(function () { el.stage.classList.remove('bossin'); }, 700); }
+      if (S.mon.boss && el.stage) { el.stage.classList.add('bossin'); fxLater(function () { el.stage.classList.remove('bossin'); }, 700); }
     }
   }
 
@@ -404,12 +425,12 @@
       var a = (360 / n) * i + Math.random() * 22, d = 26 + Math.random() * 30;
       fly(sp, Math.cos(a * Math.PI / 180) * d, Math.sin(a * Math.PI / 180) * d, 320 + i * 12, 'ease-out');
       sp.style.opacity = '0';
-      setTimeout(function (e) { return function () { e.parentNode && e.parentNode.removeChild(e); }; }(sp), 520);
+      fxLater(function (e) { return function () { e.parentNode && e.parentNode.removeChild(e); }; }(sp), 520);
     }
     var boom = fxNode('b-boom', '', x, y);
     boom.style.transition = 'transform .34s ease-out, opacity .34s ease-out';
     requestAnimationFrame(function () { requestAnimationFrame(function () { boom.style.transform = 'scale(2.6)'; boom.style.opacity = '0'; }); });
-    setTimeout(function () { boom.parentNode && boom.parentNode.removeChild(boom); }, 460);
+    fxLater(function () { boom.parentNode && boom.parentNode.removeChild(boom); }, 460);
   }
   function coinsFly(x, y, n) {
     var hud = el.coinsTarget || (el.who || el.hudRef);
@@ -419,7 +440,7 @@
       var c = fxNode('b-coin', '🪙', x + (Math.random() * 24 - 12), y + (Math.random() * 16 - 8));
       fly(c, tx - x, ty - y, 620 + i * 60, 'cubic-bezier(.2,.7,.3,1)');
       c.style.opacity = '0';
-      setTimeout(function (e) { return function () { e.parentNode && e.parentNode.removeChild(e); }; }(c), 900);
+      fxLater(function (e) { return function () { e.parentNode && e.parentNode.removeChild(e); }; }(c), 900);
     }
   }
 
@@ -451,6 +472,13 @@
     el.stem.classList.remove('q-in');
     void el.stem.offsetWidth;
     el.stem.classList.add('q-in');
+    /* 提示胶囊与细进度条按题板实测高度下移，长题干两行时也不再相撞；
+       open() 可能发生在 App.go('battle') 之前（display:none 时 offsetHeight=0），下一帧再补一次 */
+    var syncStemH = function () {
+      if (el.q && el.stem) el.q.style.setProperty('--stem-h', el.stem.offsetHeight + 'px');
+    };
+    syncStemH();
+    requestAnimationFrame(syncStemH);
 
     /* 朗读工具：所有学科均可「读题」，听力题另给示范与慢速（不设倒计时） */
     var tools = '<button class="b-tool b-tool-say" id="bReadStem">🔊 读题</button>';
@@ -469,7 +497,14 @@
       U.on($('bSlow'), 'click', function () { say(q.aud, q.al, true); });
       autoPlay(q);
     }
-    U.on($('bSkip'), 'click', function () { Sound.sfx('tap'); if (!LOCK) { S.i++; if (S.i >= S.target) return settle(); render(); } });
+    U.on($('bSkip'), 'click', function () {
+      Sound.sfx('tap');
+      if (LOCK) return;
+      S.skip++;                       /* 跳过不计答错、不收错题，但计入正确率分母，不能白拿三星 */
+      S.i++;
+      if (S.i >= S.target) return settle();
+      render();
+    });
 
     var body = el.body;
     U.clear(body);
@@ -547,7 +582,7 @@
       .then(function (r) { if (btn) btn.classList.remove('speaking'); return r; });
   }
   function autoPlay(q) {
-    if (CONTENT.kindOf(q.ty) === 'listen' && q.aud && Voice.canRead(q.al)) setTimeout(function () { if (S && S.qs[S.i] === q) say(q.aud, q.al); }, 220);
+    if (CONTENT.kindOf(q.ty) === 'listen' && q.aud && Voice.canRead(q.al)) fxLater(function () { if (S && S.qs[S.i] === q) say(q.aud, q.al); }, 220);
   }
 
   function renderChoice(q, box) {
@@ -593,12 +628,25 @@
   }
 
   var numBuf = '', numAutoTimer = null, numSubmit = null;
-  /** 数学键盘复刻：1-9 / 0 / × 共 11 键一行，答案逐位显示在题板等号后 */
+  /** 数学键盘复刻：1-9 / 0 / × 共 11 键一行，答案逐位显示在题板等号后，可退格修正 */
   function renderNum(q, box) {
     numBuf = ''; numAutoTimer = null;
     var view = U.el('span', 'b-num-inline');
     var stemTxt = el.stem.querySelector('.b-stem-txt');
     if (stemTxt) stemTxt.appendChild(view);
+    numBack = U.el('button', 'b-num-back', '⌫');
+    numBack.type = 'button';
+    numBack.setAttribute('aria-label', '退格');
+    numBack.hidden = true;
+    U.on(numBack, 'click', function () {
+      if (LOCK || !numBuf) return;
+      numBuf = numBuf.slice(0, -1);
+      if (numAutoTimer) { clearTimeout(numAutoTimer); numAutoTimer = null; }
+      paintNumView(view);
+      numBack.hidden = !numBuf;
+      Sound.sfx('tap');
+    });
+    if (stemTxt) stemTxt.appendChild(numBack);
     paintNumView(view);
     var pad = U.el('div', 'b-num-pad');
     '1234567890'.split('').forEach(function (c) { pad.appendChild(numKey(c, view, q)); });
@@ -614,6 +662,7 @@
     U.on(b, 'click', function () {
       if (LOCK || numBuf.length >= 5) return;
       numBuf += c; paintNumView(view); Sound.sfx('tick'); keyHit(b);
+      if (numBack) numBack.hidden = false;
       var need = String(norm(q.ans)).length;
       if (need > 0 && numBuf.length >= need) {
         if (numAutoTimer) clearTimeout(numAutoTimer);
@@ -656,7 +705,7 @@
     b.classList.remove('key-hit');
     void b.offsetWidth;
     b.classList.add('key-hit');
-    setTimeout(function () { b.classList.remove('key-hit'); }, 180);
+    fxLater(function () { b.classList.remove('key-hit'); }, 180);
   }
   function norm(v) { return String(v).replace(/\s/g, '').replace(/^0+(?=\d)/, '').replace('-0', '0'); }
 
@@ -759,7 +808,7 @@
       var t = U.el('div', 'b-voice-note', '一直听不清，我们换个方式，不影响闯关～');
       acts.appendChild(t);
       var sw = U.el('button', 'b-voice-alt'); sw.textContent = '🔄 换一道题';
-      U.on(sw, 'click', function () { S.i++; if (S.i >= S.target) return settle(); render(); });
+      U.on(sw, 'click', function () { S.skip++; S.i++; if (S.i >= S.target) return settle(); render(); });
       acts.appendChild(sw);
       var okBtn = U.el('button', 'b-voice-alt'); okBtn.textContent = '✅ 听示范跟读，我自己确认';
       U.on(okBtn, 'click', function () { say(q.aud || q.say, q.al, false); answer(true, 'self', null, [okBtn]); });
@@ -776,6 +825,7 @@
   function answer(ok, given, btn, extraLock) {
     if (LOCK || !S) return;
     LOCK = true;
+    if (numBack) numBack.hidden = true;
     if (extraLock) extraLock.forEach(function (b) { b && (b.disabled = true); });
     var q = S.qs[S.i];
     stopVoiceSoon();
@@ -848,24 +898,24 @@
       tr.style.opacity = String(0.5 - i * 0.08);
       fly(tr, (to.x - from.x) * (0.55 + i * 0.1), (to.y - from.y) * (0.55 + i * 0.1), 200 + i * 30, 'ease-out');
       tr.style.opacity = '0';
-      (function (e) { setTimeout(function () { e.parentNode && e.parentNode.removeChild(e); }, 420); })(tr);
+      (function (e) { fxLater(function () { e.parentNode && e.parentNode.removeChild(e); }, 420); })(tr);
     }
-    setTimeout(function () { shot.parentNode && shot.parentNode.removeChild(shot); }, 520);
+    fxLater(function () { shot.parentNode && shot.parentNode.removeChild(shot); }, 520);
 
     /* 命中 */
     later(function () {
       el.mon.classList.add('hit');
-      if (el.flash) { el.flash.classList.add('go'); setTimeout(function () { el.flash.classList.remove('go'); }, 300); }
+      if (el.flash) { el.flash.classList.add('go'); fxLater(function () { el.flash.classList.remove('go'); }, 300); }
       burst(to.x, to.y, crit ? 14 : 9);
       Sound.sfx('hit');
       if (crit) { Sound.sfx('combo'); comboStamp(); }
       if (S.combo >= 4 && el.stage) {
         el.stage.classList.add('hot', 'quake');
-        setTimeout(function () { el.stage.classList.remove('hot', 'quake'); }, 1200);
+        fxLater(function () { el.stage.classList.remove('hot', 'quake'); }, 1200);
       }
       pop('-' + (dmg % 1 ? dmg.toFixed(1) : dmg) + (crit ? ' ×1.5' : ''), 0, 0, crit ? '#FF9F2E' : '#FF5F7E');
       paintHp();
-      setTimeout(function () { el.hero.classList.remove('atk'); el.mon.classList.remove('hit', 'guard-break'); }, 480);
+      fxLater(function () { el.hero.classList.remove('atk'); el.mon.classList.remove('hit', 'guard-break'); }, 480);
 
       /* 击杀：旋转爆裂 + 金币飞向 HUD */
       if (S.hp <= 0) {
@@ -883,7 +933,7 @@
   function comboStamp() {
     var n = U.el('div', 'b-combo', '💥 ' + S.combo + ' 连击 ×' + (S.combo >= 6 ? '3' : '1.5'));
     el.fx.appendChild(n);
-    setTimeout(function () { n.parentNode && n.parentNode.removeChild(n); }, 950);
+    fxLater(function () { n.parentNode && n.parentNode.removeChild(n); }, 950);
   }
 
   /** 答错：怪物举盾躲开（不扣血、不结束、不刺耳） */
@@ -893,7 +943,7 @@
     Sound.sfx('taunt');
     var to = rectIn(el.monIco, el.fx);
     pop('躲开了～', 0, -18, '#FFC46B');
-    setTimeout(function () { el.mon.classList.remove('taunt'); }, 640);
+    fxLater(function () { el.mon.classList.remove('taunt'); }, 640);
   }
 
   /** 飘字锚定「怪物受击点」（全屏演出下屏幕中央已无意义），dx/dy 为相对锚点的像素偏移 */
@@ -907,7 +957,7 @@
     s.style.marginLeft = (dx || 0) + 'px';
     s.style.marginTop = (dy || 0) + 'px';
     el.fx.appendChild(s);
-    setTimeout(function () { s.parentNode && s.parentNode.removeChild(s); }, 900);
+    fxLater(function () { s.parentNode && s.parentNode.removeChild(s); }, 900);
   }
 
   function banner(kind, text, q) {
@@ -951,12 +1001,12 @@
     LOCK = true;
     stopVoiceSoon();
     var secs = Math.round((Date.now() - S.started) / 1000);
-    var rate = S.right / Math.max(1, S.right + S.wrong);
+    var rate = S.right / Math.max(1, S.right + S.wrong + (S.skip || 0));
     var stars = rate >= 0.9 ? 3 : (rate >= 0.7 ? 2 : 1);      // 完成题量必为 1★ 以上，不设门槛
     var perfect = S.wrong === 0 && S.target >= 8;
     var rec = {
       t: Date.now(), mode: S.mode, subj: S.subj, mod: S.mod, level: S.level, grade: S.grade, d: S.diff,
-      sec: secs, n: S.right + S.wrong, right: S.right, rate: Math.round(rate * 100), combo: S.best, stars: stars
+      sec: secs, n: S.right + S.wrong + (S.skip || 0), right: S.right, rate: Math.round(rate * 100), combo: S.best, stars: stars
     };
     Store.addRecord(rec);
     try { Store.backupNow(); } catch (e) {}
@@ -970,7 +1020,7 @@
       Store.recordResult(S.subj, S.level, stars, S.right, perfect);
     }
     Sound.sfx(stars >= 3 ? 'win' : 'clear');
-    if (el.hero) { el.hero.classList.add('cheer'); setTimeout(function () { el.hero.classList.remove('cheer'); }, 900); }
+    if (el.hero) { el.hero.classList.add('cheer'); fxLater(function () { el.hero.classList.remove('cheer'); }, 900); }
     if (root) root.classList.add('b-clear');   /* 第 1 段：舞台柔化淡出，聚光留给主角欢呼 */
     if (Store.settings().shake && U.vibrate) U.vibrate([12, 40, 12]);
     showResult(stars, coins, gainMin, secs, perfect);
@@ -995,7 +1045,7 @@
       '  <div class="b-over-grid">' +
       '    <div><b>' + S.target + '</b><span>本题量</span></div>' +
       '    <div><b>' + S.right + '</b><span>答对</span></div>' +
-      '    <div><b>' + (S.right + S.wrong ? Math.round(S.right / (S.right + S.wrong) * 100) : 0) + '%</b><span>正确率</span></div>' +
+      '    <div><b>' + Math.round(S.right / Math.max(1, S.right + S.wrong + (S.skip || 0)) * 100) + '%</b><span>正确率</span></div>' +
       '    <div><b>' + S.best + '</b><span>最高连击</span></div>' +
       '    <div><b>' + U.fmtMin(secs / 60) + '</b><span>用时</span></div>' +
       '    <div><b>+' + coins + '</b><span>金币' + (mins ? ' · +' + mins + '′' : '') + '</span></div>' +
@@ -1027,7 +1077,7 @@
     closeBridge();
     if (overlay) closeOverlay(overlay);
     var b = U.el('div', 'b-bridge');
-    var hero = (Store.profile() || {}).avatar || '🦊';
+    var hero = TH().hero || (Store.profile() || {}).avatar || '🦊';
     var planks = '', n = 10;
     for (var i = 0; i < n; i++) planks += '<i class="b-bridge-plank" style="--i:' + i + '"></i>';
     b.innerHTML =
@@ -1059,7 +1109,7 @@
   function playIntro() {
     closeIntro();
     if (!root || !S) return;
-    var hero = (Store.profile() || {}).avatar || '🦊';
+    var hero = TH().hero || (Store.profile() || {}).avatar || '🦊';
     var mage = S.mon ? monIco(S.mon, S.mi) : '🐛';
     var d = U.el('div', 'b-intro');
     d.innerHTML =
@@ -1116,7 +1166,7 @@
       layer.appendChild(c);
     }
     root.appendChild(layer);
-    setTimeout(function () { layer.parentNode && layer.parentNode.removeChild(layer); }, 2400);
+    fxLater(function () { layer.parentNode && layer.parentNode.removeChild(layer); }, 2400);
   }
 
   function leave() {
