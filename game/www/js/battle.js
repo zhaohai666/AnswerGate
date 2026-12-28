@@ -190,7 +190,10 @@
       el.monIco.textContent = S.ico;
       el.mon.classList.remove('mecha');
     }
-    el.mon.classList.remove('die');
+    /* 上一局的 taunt/hit/guard-break 等演出类靠 fxLater 定时器移除，随对局作废后不会触发——
+       新怪登场必须一并清掉，否则下一局怪物自带上一局的嘲讽/受击残留动画 */
+    el.mon.classList.remove('die', 'taunt', 'hit', 'guard-break');
+    if (el.hero) el.hero.classList.remove('atk', 'hit', 'taunt');
     el.monName.textContent = monLabel(S.mon, S.mi);
     /* 每关专属道具、随从小怪与动作类型（参考视频的关卡差异化怪物编成） */
     if (el.monProp) el.monProp.textContent = S.mon.prop || '';

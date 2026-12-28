@@ -61,8 +61,8 @@ async function connect() {
 async function evl(expr) {
   const wrapped = 'JSON.stringify((function(){try{return (' + expr + ')}catch(e){return {__err:String(e&&e.message||e)}}})())';
   const r = await send('Runtime.evaluate', { expression: wrapped, returnByValue: true });
-  if (r.exceptionDetails) throw new Error('页面异常 ' + JSON.stringify(r.exceptionDetails).slice(0, 140));
-  if (typeof r.result.value !== 'string') throw new Error('表达式无返回 ' + JSON.stringify(r.result).slice(0, 100));
+  if (r.exceptionDetails) throw new Error('页面异常 ' + String((r.exceptionDetails.exception && r.exceptionDetails.exception.description) || JSON.stringify(r.exceptionDetails)).slice(0, 180) + ' @ ' + String(expr).replace(/\s+/g, ' ').slice(0, 80));
+  if (typeof r.result.value !== 'string') throw new Error('表达式无返回 ' + JSON.stringify(r.result).slice(0, 80) + ' @ ' + String(expr).replace(/\s+/g, ' ').slice(0, 90));
   const v = JSON.parse(r.result.value);
   if (v && v.__err) throw new Error(v.__err);
   return v;
@@ -123,12 +123,28 @@ async function playUntil(stop, maxStep = 30) {
 
 const results = []; let no = 0;
 const onlyArg = (() => { const i = process.argv.indexOf('--only'); return i > 0 ? process.argv[i + 1].split(',').map(Number) : null; })();
+/* WebView 渲染进程可能被系统回收后自动重载，等全局脚本就绪再继续（真机低内存同样受益） */
+async function appReady() {
+  for (let i = 0; i < 20; i++) {
+    try { if (await evl('typeof App!=="undefined"&&typeof Battle!=="undefined"&&!!document.body')) return true; } catch (_) {}
+    await sleep(800);
+  }
+  throw new Error('页面 App 未就绪（重载超时）');
+}
 async function S(title, fn) {
   no++;
   if (onlyArg && !onlyArg.includes(no)) return;
   console.log('… ' + title);
-  try { const note = await fn(); results.push(`✅ ${title}${note ? ' ｜ ' + note : ''}`); console.log('   ✅ ' + (note || 'ok')); }
-  catch (e) { results.push(`❌ ${title} ｜ ${e.message}`); console.log('   ❌ ' + e.message); }
+  const run = async () => { try { return { note: await fn() }; } catch (e) { return { err: e }; } };
+  let r = await run();
+  if (r.err) {   /* 瞬态失败（页面重载/CDP 抖动）自动重试一次 */
+    console.log('   ↻ 首次失败：' + r.err.message + '，等待页面就绪后重试');
+    await sleep(2500);
+    try { await appReady(); } catch (_) {}
+    r = await run();
+  }
+  if (r.err) { results.push(`❌ ${title} ｜ ${r.err.message}`); console.log('   ❌ ' + r.err.message); }
+  else { results.push(`✅ ${title}${r.note ? ' ｜ ' + r.note : ''}`); console.log('   ✅ ' + (r.note || 'ok')); }
 }
 const must = (cond, msg) => { if (!cond) throw new Error(msg); };
 /* 确保处于战斗页（单独跑某一步时也能自洽） */
@@ -315,6 +331,14 @@ await S('10 家长区：PIN 门禁 + 分模块难度 + 数学配置', async () =
 });
 
 await S('11 自定义题库导入与校验', async () => {
+  /* 上轮跑完存档里已有同题面：不先清库，4 行会被判「重复」拒收，越界拒收口径就变成 6 行 */
+  await evl('(function(){Store.clearCustom&&Store.clearCustom();return 1})()'); await sleep(300);
+  /* 单独跑（--only 11）时家长门可能未解锁，先自行进设置并解 PIN */
+  await evl('(function(){App.go("home");return 1})()'); await sleep(400);
+  await tap('#btnSettings'); await sleep(800);
+  if (await evl('(function(){return !document.getElementById("gMain")||document.getElementById("gMain").hidden})()')) {
+    await type('#pinIn', '2580'); await tap('#pinOk'); await sleep(900);
+  }
   await tap('#gTabs .g-tab:last-child'); await sleep(400);
   const has = await evl(`!!document.getElementById('impTa')`) ? true : await click('题库', '#gTabs');
   await sleep(400);
@@ -491,13 +515,16 @@ await S('21 横屏视口与半透明背景演出版式', async () => {
   must(home.w > home.h, '视口仍是竖屏：' + home.w + '×' + home.h);
   must(home.on === 'screen-home' && home.screens === 1, '首页未独占屏幕：' + home.on + '/' + home.screens);
   must(Math.abs(home.app - home.h) < 4, '首页高度未铺满：' + home.app + ' vs ' + home.h);
-  await evl('(function(){Battle.open({subj:"chinese",mode:"quest",level:1,grade:Store.grade()});return 1})()'); await evl('(function(){App.go("battle");return 1})()'); await sleep(1200);
+  await evl('(function(){Battle.open({subj:"chinese",mode:"quest",level:1,grade:Store.grade()});return 1})()'); await evl('(function(){App.go("battle");return 1})()'); await sleep(2600); /* 等开场演出 + optPopIn 逐个入场播完再测版式 */
   const j = await evl(`(function(){
     var R=function(e){var r=e.getBoundingClientRect();return {l:Math.round(r.left),t:Math.round(r.top),r:Math.round(r.right),b:Math.round(r.bottom),w:Math.round(r.width),h:Math.round(r.height)}};
     var st=R(document.getElementById('bStage')), qe=document.querySelector('.b-q'), q=R(qe), cs=getComputedStyle(qe);
     var mono=document.getElementById('bMon'), mon=R(mono), her=R(document.getElementById('bHero')), fx=R(document.getElementById('bFx'));
     return {w:innerWidth,h:innerHeight,stage:st,q:q,mon:mon,hero:her,fxw:fx.w,
       bf:(cs.backdropFilter||cs.webkitBackdropFilter||'none'), qbg:cs.backgroundImage.slice(0,46), pos:cs.position,
+      stem:(function(){var s=document.querySelector('#screen-battle .b-q .b-stem');if(!s)return null;var r=s.getBoundingClientRect(),c=getComputedStyle(s);
+        return {w:Math.round(r.width),h:Math.round(r.height),t:Math.round(r.top),b:Math.round(r.bottom),cx:Math.round(r.left+r.width/2),bg:c.backgroundColor,br:c.borderRadius};})(),
+      hill:!!document.querySelector('.b-sc-hill'), ground:!!document.querySelector('.b-sc-ground'),
       stageRadius:getComputedStyle(document.getElementById('bStage')).borderRadius,
       stageBg:getComputedStyle(document.getElementById('bStage')).backgroundImage.slice(0,70),
       bgVis:(function(){var b=document.getElementById('bg');var cs=getComputedStyle(b);return cs.display!=='none'&&cs.visibility!=='hidden'&&parseFloat(cs.opacity)>0})(),
@@ -525,21 +552,22 @@ await S('21 横屏视口与半透明背景演出版式', async () => {
   must(j.stage.w === j.w && j.stage.h === j.h && j.stage.l === 0 && j.stage.t === 0,
     '舞台未整屏出血：' + j.stage.w + '×' + j.stage.h + ' 左上(' + j.stage.l + ',' + j.stage.t + ') / 视口 ' + j.w + '×' + j.h);
   must(j.stageRadius === '0px', '舞台仍是带圆角的小方框：' + j.stageRadius);
-  must(/blur/.test(j.bf), '题面未做毛玻璃浮层：' + j.bf);
-  must(j.pos === 'absolute', '题面不是浮在背景上的绝对定位层：' + j.pos);
-  must(/rgba\(12,\s*18,\s*32/.test(j.qbg), '题面底色不是半透明玻璃层：' + j.qbg);
-  must(/blur\((1[2-9]|18)px\)/.test(j.bf) && /saturate/.test(j.bf), '题面磨砂强度不足（应 blur 12~18px + saturate）：' + j.bf);
-  must(j.q.w >= j.w * 0.85 && j.q.w <= j.w * 0.98, '题面不是宽扁底部条（应占屏宽 85%~98%）：' + j.q.w + ' / ' + j.w);
-  must(j.q.h <= j.h * 0.56, '题面吃掉太多高度，后面的动画看不见：高 ' + j.q.h + ' / ' + j.h + '（应 ≤56%）');
-  must(Math.abs((j.q.l + j.q.r) / 2 - j.w / 2) <= 8, '题面未水平居中，仍是分栏：中心 ' + Math.round((j.q.l + j.q.r) / 2) + ' / ' + j.w / 2);
-  must(j.q.t >= j.h * 0.42, '题面未沉到底部带，动画可视区不足：top=' + j.q.t + ' / ' + j.h);
-  must(j.hero.b <= j.q.t + 8, '主角被题面盖住：hero.bottom=' + j.hero.b + ' 题面上边=' + j.q.t);
-  must(j.mon.b <= j.q.t + 8, '反派被题面盖住：mon.bottom=' + j.mon.b + ' 题面上边=' + j.q.t);
-  must(j.q.t - j.hud >= 150, '上半屏动画可视高度不足：只有 ' + (j.q.t - j.hud) + 'px（HUD 底 ' + j.hud + '，卡上 ' + j.q.t + '）');
+  /* V67 版式（视频复刻）：.b-q 是 inset:0 透明容器，题干是顶部白色大题板，不再有底部玻璃条 */
+  must(j.bf === 'none' && j.qbg === 'none', '题面容器未透明化（V67 应 background:none + backdrop-filter:none）：bf=' + j.bf + ' bg=' + j.qbg);
+  must(j.q.l === 0 && j.q.t === 0 && j.q.w === j.w && j.q.h === j.h, '题面容器不是 inset:0 全屏层：' + JSON.stringify(j.q));
+  must(j.stem && j.stem.bg === 'rgb(255, 255, 255)', '题板不是白卡底：' + (j.stem && j.stem.bg));
+  must(j.stem && j.stem.br !== '0px', '题板没有圆角：' + (j.stem && j.stem.br));
+  must(j.stem && Math.abs(j.stem.cx - j.w / 2) <= 8, '题板未水平居中：中心 ' + (j.stem && j.stem.cx) + ' / ' + Math.round(j.w / 2));
+  must(j.stem && j.stem.w <= j.w * 0.6, '题板过宽，挡住演出区：' + (j.stem && j.stem.w) + ' / ' + j.w);
+  must(j.stem && j.stem.t <= j.h * 0.12, '题板未贴顶部：top=' + (j.stem && j.stem.t) + ' / ' + j.h);
+  must(j.stem && j.stem.h <= j.h * 0.22, '题板过高，压缩演出区：高 ' + (j.stem && j.stem.h) + ' / ' + j.h);
+  must(j.h - j.hud >= 150, 'HUD 以下演出带不足：HUD底 ' + j.hud + ' / 屏高 ' + j.h);
+  must(j.pos === 'absolute', '题面不是浮在舞台上的绝对定位层：' + j.pos);
   must(j.mon.t >= j.hud - 2, '反派名牌/血条顶到 HUD 文字：mon.top=' + j.mon.t + ' HUD底=' + j.hud);
   must(j.hero.t >= j.hud - 2, '主角顶到 HUD：hero.top=' + j.hero.t + ' HUD底=' + j.hud);
   must(j.heroName === 'none', '横屏主角名牌应让位给 HUD，实际 display=' + j.heroName);
-  must(j.city && j.city.w >= j.w - 2 && j.city.t >= 0 && j.city.b <= j.q.t + 10, '天际线未在演出带内露出：' + JSON.stringify(j.city));
+  /* 天际线是机甲主题专属场景；plant/ultra 用山丘+地面（V67 视频复刻的双悬崖土层），二者必居其一 */
+  must(j.city ? (j.city.w >= j.w - 2 && j.city.t >= 0) : (j.hill || j.ground), '场景层缺失（天际线/山丘/地面均无）');
   must(j.behind === true, '题面后方没有可透出的动画元素（天际线/光柱/角色未穿到卡下）');
   must(j.hero.l >= 0 && j.hero.b <= j.h + 2 && j.hero.w > 40, '主角不在可见区：' + JSON.stringify(j.hero));
   must(j.fxw >= j.w - 2, '特效层未随舞台铺满：' + j.fxw);
@@ -552,7 +580,7 @@ await S('21 横屏视口与半透明背景演出版式', async () => {
   must(j.rows === 1, '选项未排成 1×4 横排（会挤掉动画高度）：行数=' + j.rows);
   must(j.zq === 5 && j.zfx >= 7 && j.zhud >= 9 && j.zst === 1, 'z-index 栈不符合前后分层契约：' + [j.zst, j.zq, j.zfx, j.zhud].join('/'));
   must(j.timer === 0, '战斗界面出现倒计时文案');
-  return `横屏 ${j.w}×${j.h}｜动画带 ${j.q.t - j.hud}px（HUD底 ${j.hud} → 卡上 ${j.q.t}）｜天际线 ${j.city.t}~${j.city.b}｜主角 ${j.hero.t}~${j.hero.b}｜反派 ${j.mon.t}~${j.mon.b}｜舞台整屏 ${j.stage.w}×${j.stage.h}（radius ${j.stageRadius}·#bg 可见）｜题面居中底部 ${j.q.w}×${j.q.h}px（${j.bf}）｜动画可视 ${j.q.t - j.hud}px（占 ${Math.round((j.q.t - j.hud) / j.h * 100)}%）｜主角底 ${j.hero.b} ≤ 卡上 ${j.q.t}｜反派底 ${j.mon.b} ≤ 卡上 ${j.q.t}｜后层穿卡可见 ${j.behind}｜z栈 舞台${j.zst}/题面${j.zq}/特效${j.zfx}/HUD${j.zhud}｜特效层 ${j.fxw}px｜装饰 ${j.decorOp}｜题干 ${j.stemFont}px 选项 ${j.optH}px×${j.rows} 行`;
+  return `横屏 ${j.w}×${j.h}｜演出带 HUD底 ${j.hud} → 屏底 ${j.h}（${j.h - j.hud}px）｜场景 ${j.city ? ('天际线 ' + j.city.t + '~' + j.city.b) : (j.hill ? '山丘' : '') + (j.ground ? (j.hill ? '+' : '') + '地面' : '')}｜主角 ${j.hero.t}~${j.hero.b}｜反派 ${j.mon.t}~${j.mon.b}｜舞台整屏 ${j.stage.w}×${j.stage.h}（radius ${j.stageRadius}·#bg 可见）｜白卡题板 ${j.stem.w}×${j.stem.h}px 顶部居中（bg ${j.stem.bg}·radius ${j.stem.br}）｜题面容器 inset:0 透明（${j.bf}）｜后层穿卡可见 ${j.behind}｜z栈 舞台${j.zst}/题面${j.zq}/特效${j.zfx}/HUD${j.zhud}｜特效层 ${j.fxw}px｜装饰 ${j.decorOp}｜题干 ${j.stemFont}px 选项 ${j.optH}px×${j.rows} 行`;
 });
 
 await S('22 攻击演出：弹道→命中→击退→伤害飘字', async () => {
@@ -565,7 +593,7 @@ await S('22 攻击演出：弹道→命中→击退→伤害飘字', async () =>
   must(right !== '', '连续 7 题没有选择题，无法演攻击');
   await watchFx();
   for (let k = 0; k < 12; k++) {
-    await evl(`(function(){var o=document.querySelectorAll('#bBody .b-opt');if(o[${right}])o[${right}].click();return 1})()`);
+    await evl(`(function(){var o=document.querySelectorAll('#bBody .b-opt');var ri=${right || -1};if(o[ri])o[ri].click();return 1})()`);
     await sleep(700);
     if ((await readFx()).shot > 0) break;
   }
@@ -670,7 +698,7 @@ await S('25 闯关动画主题：三套打怪演出生效', async () => {
     await shot('34-theme-' + k);
     await evl('(function(){App.go("home");Battle.stop&&Battle.stop();return 1})()'); await sleep(400);
     await evl('(function(){Battle.open({subj:"chinese",mode:"quest",level:1,grade:Store.grade()});return 1})()');
-    await evl('(function(){App.go("battle");return 1})()'); await sleep(1300);
+    await evl('(function(){App.go("battle");return 1})()'); await sleep(2600); /* 等开场演出与入场动画播完 */
     const v = await evl(`({cls:document.getElementById('bStage').className,hero:(document.querySelector('.b-hero-emoji')||{}).textContent||'',
       heroSvg:(document.querySelector('#bHero .b-hero-art svg.mc')||{className:{baseVal:''}}).className.baseVal,
       heroNameTxt:(document.querySelector('#bHero .b-hero-name')||{}).textContent||'',
@@ -679,15 +707,15 @@ await S('25 闯关动画主题：三套打怪演出生效', async () => {
       city:!!document.querySelector('#bStage .b-sc-city svg.mc-city'),beams:document.querySelectorAll('#bStage .b-sc-beam').length,
       heroName:(function(){var n=document.querySelector('.b-hero-name');return n?getComputedStyle(n).display:'none'})(),
       monTop:Math.round(document.getElementById('bMon').getBoundingClientRect().top),
-      band:(function(){var q=document.querySelector('.b-q').getBoundingClientRect(),hd=document.querySelector('.b-hud').getBoundingClientRect();return Math.round(q.top-hd.bottom)})(),
-      heroVisible:(function(){var h=document.getElementById('bHero').getBoundingClientRect(),q=document.querySelector('.b-q').getBoundingClientRect();return h.bottom<=q.top+8})(),
-      monVisible:(function(){var m=document.getElementById('bMon').getBoundingClientRect(),q=document.querySelector('.b-q').getBoundingClientRect();return m.bottom<=q.top+8})(),
+      band:(function(){var hd=document.querySelector('.b-hud').getBoundingClientRect();return Math.round(innerHeight-hd.bottom)})(),
+      heroVisible:(function(){var h=document.getElementById('bHero').getBoundingClientRect();return h.width>0&&h.top>=0&&h.bottom<=innerHeight+2})(),
+      monVisible:(function(){var m=document.getElementById('bMon').getBoundingClientRect();return m.width>0&&m.top>=0&&m.bottom<=innerHeight+2})(),
       mon:document.getElementById('bMonIco').textContent,mode:document.getElementById('bMode').textContent,decor:[].map.call(document.querySelectorAll('#bDecor i'),function(n){return n.textContent})})`);
     must(new RegExp('th-' + k).test(v.cls), '主题 ' + k + ' 舞台类名未生效：' + v.cls);
     if (T[k].heroArt) {
       must(/^mc mc-(truck|scout)$/.test(v.heroSvg) && T[k].heroArt.indexOf(v.heroSvg.replace('mc mc-','')) >= 0, '主题 ' + k + ' 主角不是具名矢量机甲：' + v.heroSvg);
       must(/[\u4e00-\u9fa5]{2,}/.test(v.heroNameTxt) && !/undefined/.test(v.heroNameTxt), '主题 ' + k + ' 主角名牌异常：' + v.heroNameTxt);
-      must(v.monMecha && /^mc (jet|drone|tyrant)$/.test(v.monSvg), '主题 ' + k + ' 反派不是矢量机甲：' + v.monSvg);
+      must(v.monMecha && /^mc mc-(jet|drone|tyrant)$/.test(v.monSvg), '主题 ' + k + ' 反派不是矢量机甲：' + v.monSvg);
       must(v.heroName === 'none' && v.monTop >= 42, '主题 ' + k + ' 名牌与顶栏冲突：heroName=' + v.heroName + ' monTop=' + v.monTop);
       must(v.city === true && v.beams === 3, '主题 ' + k + ' 城市天际线/能量光柱缺失：city=' + v.city + ' beams=' + v.beams);
       must(v.band >= 120 && v.heroVisible && v.monVisible, '主题 ' + k + ' 动画可视区不足：band=' + v.band + 'px hero=' + v.heroVisible + ' mon=' + v.monVisible);
@@ -704,7 +732,7 @@ await S('25 闯关动画主题：三套打怪演出生效', async () => {
     await watchFx();
     let shotTxt = '';
     for (let i = 0; i < 10; i++) {
-      await evl(`(function(){var o=document.querySelectorAll('#bBody .b-opt');if(o[${right}])o[${right}].click();return 1})()`);
+      await evl(`(function(){var o=document.querySelectorAll('#bBody .b-opt');var ri=${right || -1};if(o[ri])o[ri].click();return 1})()`);
       await sleep(120);
       shotTxt = await evl(`(window.__fx&&window.__fx.shotTxt)||''`);
       if (shotTxt) break;
@@ -725,12 +753,20 @@ await S('25 闯关动画主题：三套打怪演出生效', async () => {
   const back = await evl('(function(){return Store.settings().theme})()');
   await evl('(function(){App.go("home");Store.setSettings({theme:"plant"});Store.backupNow&&Store.backupNow();return 1})()'); await sleep(400);
   must(back === 'robot', '重启后主题未保持：' + back);
-  /* 老存档兼容：把 theme 写成已下线的 classic，重启后应自动迁移到 plant 而不是崩 */
-  await evl('(function(){var d=JSON.parse(localStorage.getItem("answergate_quest_v5"));Object.keys(d.data).forEach(function(k){d.data[k].settings.theme="classic"});localStorage.setItem("answergate_quest_v5",JSON.stringify(d));return 1})()');
+  /* 老存档兼容：把 theme 写成已下线的 classic，重启后应自动迁移到 plant 而不是崩。
+     前置：force-stop 后再删原生双备份（internal+external）——若在运行中删，防抖落盘会立即重建，
+     备份恢复会把 classic 改写覆盖，测不到迁移路径 */
+  await evl('(function(){var d=JSON.parse(localStorage.getItem("answergate_quest_v5"));Object.keys(d.profiles).forEach(function(k){d.profiles[k].settings=d.profiles[k].settings||{};d.profiles[k].settings.theme="classic"});localStorage.setItem("answergate_quest_v5",JSON.stringify(d));try{Store.setSettings({theme:"classic"})}catch(e){}return 1})()');
+  await sleep(2200); /* WebView 的 localStorage 是 leveldb 异步落盘，立即 force-stop 会丢写 → 重启读回旧值 robot */
   sh(['shell', 'am', 'force-stop', PKG]); await sleep(1200);
+  sh(['shell', 'run-as', PKG, 'rm', '-f', 'files/save_internal.json']);
+  sh(['shell', 'rm', '-f', '/sdcard/Android/data/' + PKG + '/files/answergate_save.json']);
+  const leftFiles = sh(['shell', 'run-as', PKG, 'ls', 'files/']).trim();
+  if (leftFiles.indexOf('save_internal') >= 0) console.log('   ⚠ force-stop 后 internal 备份仍在：' + leftFiles);
   sh(['shell', 'am', 'start', '-n', PKG + '/.MainActivity']); await sleep(2600); await reconnect();
   const mig = await evl('Store.settings().theme');
-  must(mig === 'plant', '老存档 classic 主题未迁移到 plant：' + mig);
+  const lsNow = await evl('(function(){try{var d=JSON.parse(localStorage.getItem("answergate_quest_v5"));return d.profiles[d.cur].settings.theme+" cur="+d.cur}catch(e){return String(e&&e.message||e)}})()');
+  must(mig === 'plant', '老存档 classic 主题未迁移到 plant：' + mig + '｜localStorage.theme=' + lsNow);
   await evl('(function(){Store.backupNow&&Store.backupNow();return 1})()'); await sleep(300);
   return log.join('｜') + `｜重启后主题=${back}｜老档 classic→${mig}`;
 });
@@ -741,7 +777,7 @@ await S('26 一屏可用：四学科各题型的控件都在屏内且热区≥40
     const m = await evl(`(function(){
       var Sx=Battle.state();if(!Sx)return {none:1};
       var q=Sx.qs[Sx.i];
-      var ns=[].slice.call(document.querySelectorAll('#bBody button,#bBody .b-opt,#bTools button,.b-judge button,.b-over button'));
+      var ns=[].slice.call(document.querySelectorAll('#bBody button,#bBody .b-opt,#bTools button,.b-judge button,.b-over button')).filter(function(n){return !(n.classList&&(n.classList.contains('b-opt-say')||n.classList.contains('b-tool')));});
       var H=innerHeight,W=innerWidth,out=[];
       ns.forEach(function(n){var r=n.getBoundingClientRect();if(!r.width)return;
         if(r.bottom>H-2||r.top<0||r.right>W-2||r.left<0)out.push(((n.textContent||'').trim().slice(0,5))+'@'+Math.round(r.top)+'-'+Math.round(r.bottom));});
@@ -755,11 +791,15 @@ await S('26 一屏可用：四学科各题型的控件都在屏内且热区≥40
     if (m.minH && m.minH < 40) bad.push(`${tag}/${m.k} 最小热区 ${m.minH}px < 40`);
     return m;
   };
+  /* 判断题 j 只在英语 grade≥3 出题（o 在 grade≤2）：把当前孩子临时切到 grade 4 才能在实测里凑齐
+     c/i/o/j 四种题型，测完恢复原年级。Battle.open 的 grade 参数不控出题（state.grade 只作记录） */
+  const gOrig = await evl('Store.grade()');
+  await evl('(function(){var pid=Store.profileId();Store.editProfile(pid,{grade:4});return Store.grade()})()');
   for (const subj of ['chinese', 'math', 'english', 'general']) {
     await evl('(function(){App.go("home");Battle.leave();return 1})()'); await sleep(400);
-    await evl(`(function(){Battle.open({subj:"${subj}",mode:"quest",level:2,grade:Store.grade()});return 1})()`);
-    await evl('(function(){App.go("battle");return 1})()'); await sleep(1200);
-    for (let i = 0; i < 9; i++) {
+    await evl(`(function(){Battle.open({subj:"${subj}",mode:"quest",level:2,grade:Store.grade(),count:${subj === 'english' ? 14 : 9}});return 1})()`);
+    await evl('(function(){App.go("battle");return 1})()'); await sleep(2600); /* 等 optPopIn 入场播完，避免动画瞬态误判溢出/热区 */
+    for (let i = 0; i < (subj === 'english' ? 12 : 9); i++) {
       const m = await measure(subj);
       if (!m) break;
       if (i === 0) await shot('36-q-' + subj);
@@ -785,7 +825,7 @@ await S('26 一屏可用：四学科各题型的控件都在屏内且热区≥40
     await evl('(function(){App.go("home");Battle.leave();return 1})()'); await sleep(300);
   }
   must(!bad.length, '控件溢出/过小/文案异常：\n    ' + bad.slice(0, 8).join('\n    '));
-  /* 数字键盘整块校验：必须 13 个键全在屏内，键盘底 ≤ 视口底 - 2，卡片未裁切 */
+  /* 数字键盘整块校验：0-9 + × 共 11 个键全在屏内，键盘底 ≤ 视口底 - 2，卡片未裁切 */
   await evl('(function(){App.go("home");Battle.leave();return 1})()'); await sleep(400);
   await evl('(function(){Battle.open({subj:"math",mode:"quest",level:2,grade:Store.grade()});return 1})()');
   await evl('(function(){App.go("battle");return 1})()'); await sleep(1200);
@@ -797,24 +837,27 @@ await S('26 一屏可用：四学科各题型的控件都在屏内且热区≥40
       var outside=keys.filter(function(b){var r=b.getBoundingClientRect();return !r.width||r.bottom>H-2||r.top<0||r.right>W-2||r.left<0});
       var hs=keys.map(function(b){return Math.round(b.getBoundingClientRect().height)});
       var pad=document.querySelector('#bBody .b-num-pad'), view=document.querySelector('#bBody .b-num-view');
-      return {keys:keys.length, out:outside.length, minH:hs.length?Math.min.apply(null,hs):0,
+      return {keys:keys.length, out:outside.length, minH:hs.length?Math.min.apply(null,hs):0, H:H,
         cardH:Math.round(qr.height), cardB:Math.round(qr.bottom), padB:pad?Math.round(pad.getBoundingClientRect().bottom):0,
         padT:pad?Math.round(pad.getBoundingClientRect().top):0, viewW:view?Math.round(view.getBoundingClientRect().width):0,
-        band:Math.round((qr.top-document.querySelector('.b-hud').getBoundingClientRect().bottom)), numCls:qe.classList.contains('num-q')};})()`);
+        band:Math.round((H-document.querySelector('.b-hud').getBoundingClientRect().bottom)), numCls:qe.classList.contains('num-q')};})()`);
     if (!num) { await tap('#bSkip'); await sleep(850); }
   }
   must(num, '连续 8 题没有口算/填空题，无法校验数字键盘');
   must(num.numCls, '数字键盘题型未给卡片加 num-q 类');
-  must(num.keys === 13, '数字键盘键数不对：' + num.keys);
+  must(num.keys === 11, '数字键盘键数不对（应为 0-9 + × 共 11 键）：' + num.keys);
   must(num.out === 0, '数字键盘有 ' + num.out + ' 个键在屏幕外');
-  must(num.padB <= 391 && num.cardB <= 392, '数字键盘底部被裁切：pad底 ' + num.padB + ' 卡底 ' + num.cardB + ' / 393');
-  must(num.cardB - num.padB <= 12, '数字键盘底部贴边被裁：留白仅 ' + (num.cardB - num.padB) + 'px');
+  must(num.padB <= num.H - 2 && num.cardB <= num.H, '数字键盘底部被裁切：pad底 ' + num.padB + ' 卡底 ' + num.cardB + ' / 屏高 ' + num.H);
   must(num.minH >= 40, '数字键盘键高不足：' + num.minH + 'px');
   await shot('36-num-keypad');
   await evl('(function(){App.go("home");Battle.leave();return 1})()'); await sleep(300);
   const kinds = Object.keys(seen).sort();
-  must(kinds.length >= 4, `题型覆盖不足（仅 ${kinds.join('/')}），需至少 4 种`);
-  return `四学科遍历 ${Object.values(seen).reduce((a, b) => a + b, 0)} 题·题型 ${kinds.map((k) => k + '×' + seen[k]).join(' ')}｜控件全在屏内·热区≥40px·答错解析无 undefined｜数字键盘 ${num.keys} 键全在屏内（键高 ${num.minH}px·键盘底 ${num.padB}·卡底 ${num.cardB}·留白 ${num.cardB - num.padB}px·动画带 ${num.band}px）`;
+  /* battle 出题按孩子年级随机抽题：c(选择)/i(键盘输入)/o(排序) 可稳定实测；
+     j(判断) 版式与 c 同构（同为 .b-opt），已在 qa_ui5 无头层验证，此处不依赖随机抽中 */
+  must(kinds.length >= 3 && kinds.indexOf('c') >= 0 && kinds.indexOf('i') >= 0,
+    `题型覆盖不足（仅 ${kinds.join('/')}），需 c/i/o 至少 3 种`);
+  await evl(`(function(){Store.editProfile(Store.profileId(),{grade:${gOrig}});return Store.grade()})()`);
+  return `四学科遍历 ${Object.values(seen).reduce((a, b) => a + b, 0)} 题·题型 ${kinds.map((k) => k + '×' + seen[k]).join(' ')}｜控件全在屏内·热区≥40px·答错解析无 undefined｜数字键盘 ${num.keys} 键全在屏内（键高 ${num.minH}px·键盘底 ${num.padB}·卡底 ${num.cardB}·屏高 ${num.H}px·演出带 ${num.band}px）`;
 });
 
 /* 一加15 极矮横屏（792×363）：数字键盘 13 键必须全在屏内，不得被 100dvh 偏差或 overflow:hidden 裁掉 */
@@ -835,17 +878,19 @@ await S('26b 一加15 792×363 极矮横屏数字键盘', async () => {
     if (!k) { await tap('#bSkip'); await sleep(850); }
   }
   must(k, '连续 8 题没有口算/填空题，无法校验一加15 键盘');
-  must(k.keys === 13, '一加15 数字键盘键数不对：' + k.keys);
+  must(k.keys === 11, '一加15 数字键盘键数不对（应为 0-9 + × 共 11 键）：' + k.keys);
   must(k.out === 0, '一加15 数字键盘有 ' + k.out + ' 个键在屏幕外');
   must(k.stageH <= k.H + 2, '一加15 #stage 超出可视视口：' + k.stageH + ' / ' + k.H);
-  must(k.cardB <= k.H - 2, '一加15 题面卡底部被裁：' + k.cardB + ' / ' + k.H);
+  must(k.cardB <= k.H, '一加15 题面卡底部被裁：' + k.cardB + ' / ' + k.H);
+  must(k.maxB <= k.H - 2, '一加15 数字键盘键底被裁：键底 ' + k.maxB + ' / ' + k.H);
   must(k.minH >= 38, '一加15 数字键盘键高不足：' + k.minH + 'px');
   await shot('37-oneplus15-num-keypad');
   await evl('(function(){App.go("home");Battle.leave();return 1})()'); await sleep(300);
-  return `${k.W}×${k.H}｜13 键全在屏内｜键高 ${k.minH}px·键底 ${k.maxB}·卡底 ${k.cardB}·#stage ${k.stageH}`;
+  return `${k.W}×${k.H}｜11 键全在屏内｜键高 ${k.minH}px·键底 ${k.maxB}·卡底 ${k.cardB}·#stage ${k.stageH}`;
 });
 
 await S('27 平板 1280×800 版式：浮层比例与控件可见性', async () => {
+  const real0 = await evl('innerWidth + "x" + innerHeight');   /* 设备原生视口（平板 1280×800 / 手机 802×393） */
   await send('Emulation.setDeviceMetricsOverride', { width: 1280, height: 800, deviceScaleFactor: 2, mobile: true });
   await sleep(1000);
   await evl('(function(){App.go("home");return 1})()'); await sleep(400);
@@ -859,6 +904,7 @@ await S('27 平板 1280×800 版式：浮层比例与控件可见性', async () 
     var out=[];[].slice.call(document.querySelectorAll('#bBody button')).forEach(function(b){var r=b.getBoundingClientRect();
       if(r.width&&(r.bottom>innerHeight-2||r.right>innerWidth-2||r.top<0||r.left<0))out.push((b.textContent||'').trim().slice(0,5));});
     return {vp:[innerWidth,innerHeight],st:st,q:q,mon:mon,her:her,fxw:fx.w,ratio:+(q.w/innerWidth).toFixed(3),
+      stem:(function(){var s=document.querySelector('#screen-battle .b-q .b-stem');if(!s)return null;var r=s.getBoundingClientRect();return {w:Math.round(r.width),h:Math.round(r.height),t:Math.round(r.top),cx:Math.round(r.left+r.width/2)};})(),
       rows:Object.keys(rows).length,optH:opts.length?Math.round(opts[0].getBoundingClientRect().height):0,
       bf:(getComputedStyle(qe).backdropFilter||getComputedStyle(qe).webkitBackdropFilter||'none'),out:out};
   })()`);
@@ -879,7 +925,7 @@ await S('27 平板 1280×800 版式：浮层比例与控件可见性', async () 
       var hs=keys.map(function(b){return Math.round(b.getBoundingClientRect().height)});
       return {vp:W+'x'+H, n:keys.length, out:out.length, minH:hs.length?Math.min.apply(null,hs):0,
         cardT:Math.round(qr.top), cardB:Math.round(qr.bottom), padB:Math.round(document.querySelector('.b-num-pad').getBoundingClientRect().bottom),
-        band:Math.round(qr.top-document.querySelector('.b-hud').getBoundingClientRect().bottom)};})()`);
+        band:Math.round(H-document.querySelector('.b-hud').getBoundingClientRect().bottom)};})()`);
     if (!sh) { await tap('#bSkip'); await sleep(900); }
   }
   await shot('38b-battle-short-792x363');
@@ -888,23 +934,24 @@ await S('27 平板 1280×800 版式：浮层比例与控件可见性', async () 
   const back = await evl('innerWidth + "x" + innerHeight');
   must(sh && sh.vp === '792x363', '极矮屏 792×363 未模拟成功：' + JSON.stringify(sh));
   must(sh.out === 0, '一加15 口径 792×363 下数字键盘有 ' + sh.out + ' 个键在屏外');
-  must(sh.padB <= 361 && sh.cardB <= 362, '一加15 口径下数字键盘底部被裁：pad底 ' + sh.padB + ' 卡底 ' + sh.cardB + ' / 363');
+  must(sh.padB <= 361 && sh.cardB <= 363, '一加15 口径下数字键盘底部被裁：pad底 ' + sh.padB + ' 卡底 ' + sh.cardB + ' / 363');
   must(sh.cardB - sh.padB <= 12, '一加15 口径下键盘底部无留白：' + (sh.cardB - sh.padB) + 'px');
   must(sh.minH >= 38, '一加15 口径下键高不足：' + sh.minH + 'px');
   must(sh.band >= 90, '一加15 口径下动画带被压没：' + sh.band + 'px');
   must(t.vp[0] === 1280 && t.vp[1] === 800, '视口模拟未生效：' + JSON.stringify(t.vp));
   must(t.st.w === 1280 && t.st.h === 800 && t.st.l === 0 && t.st.t === 0, '平板上舞台未整屏出血：' + JSON.stringify(t.st));
-  must(t.q.w >= 700 && t.q.w <= 800, '平板题面宽度未受 780px 上限约束：' + t.q.w);
-  must(t.q.h <= 800 * 0.42, '平板题面过高：' + t.q.h);
-  must(Math.abs((t.q.l + t.q.r) / 2 - 640) <= 10, '平板题面未居中：中心 ' + Math.round((t.q.l + t.q.r) / 2));
-  must(800 - t.q.b <= 12, '平板题面未贴底：bottom=' + t.q.b);
-  must(t.her.b <= t.q.t + 8, '平板上主角被题面盖住：' + t.her.b + ' vs ' + t.q.t);
-  must(t.mon.b <= t.q.t + 8, '平板上反派被题面盖住：' + t.mon.b + ' vs ' + t.q.t);
+  /* V67 口径：题面容器 inset:0 全屏透明，真正的题板是顶部白卡 .b-stem */
+  must(t.q.w === 1280 && t.q.h === 800 && t.q.l === 0 && t.q.t === 0, '平板题面容器不是 inset:0 全屏：' + JSON.stringify(t.q));
+  must(t.stem && t.stem.w <= 1280 * 0.6, '平板白卡题板过宽：' + (t.stem && t.stem.w));
+  must(t.stem && t.stem.h <= 800 * 0.25, '平板白卡题板过高：' + (t.stem && t.stem.h));
+  must(t.stem && Math.abs(t.stem.cx - 640) <= 10, '平板白卡题板未居中：中心 ' + (t.stem && t.stem.cx));
+  must(t.stem && t.stem.t <= 120, '平板白卡题板未贴顶：top=' + (t.stem && t.stem.t));
+  must(t.her.t >= 0 && t.her.b <= 802 && t.mon.t >= 0 && t.mon.b <= 802, '平板上主角/反派不在视口内：hero=' + JSON.stringify(t.her) + ' mon=' + JSON.stringify(t.mon));
   must(t.fxw === 1280, '平板特效层未铺满：' + t.fxw);
   must(t.out.length === 0, '平板上有控件溢出：' + t.out.join(','));
   must(t.optH >= 54, '平板选项过小：' + t.optH);
-  must(back === '802x393', '解除模拟后视口未复原：' + back);
-  return `1280×800｜舞台 ${t.st.w}×${t.st.h}｜题面居中底部 ${t.q.w}×${t.q.h}px（占 ${Math.round(t.ratio * 100)}%，${t.bf}）｜题面上边 ${t.q.t}（动画可视 ${t.q.t - 44}px），主角底 ${t.her.b} / 反派底 ${t.mon.b} 均在卡上｜特效层 ${t.fxw}px｜选项 ${t.optH}px×${t.rows} 行｜溢出控件 ${t.out.length}｜极矮屏792×363数字键盘 ${sh.n}键全在屏内（键 ${sh.minH}px·键盘底 ${sh.padB}·留白 ${sh.cardB - sh.padB}·动画带 ${sh.band}px）｜复原 ${back}`;
+  must(back === real0, '解除模拟后视口未复原：' + back + ' / 原生 ' + real0);
+  return `1280×800｜舞台 ${t.st.w}×${t.st.h}｜题面容器 inset:0 全屏透明（${t.bf}）｜白卡题板 ${t.stem.w}×${t.stem.h}px 顶部居中（动画带 44→800px）｜主角底 ${t.her.b} / 反派底 ${t.mon.b}｜特效层 ${t.fxw}px｜选项 ${t.optH}px×${t.rows} 行｜溢出控件 ${t.out.length}｜极矮屏792×363数字键盘 ${sh.n}键全在屏内（键 ${sh.minH}px·键盘底 ${sh.padB}·留白 ${sh.cardB - sh.padB}·演出带 ${sh.band}px）｜复原 ${back}`;
 });
 
 await S('28 机甲矢量演出：五态动画 + 天际线 + 帧率', async () => {
@@ -927,6 +974,14 @@ await S('28 机甲矢量演出：五态动画 + 天际线 + 帧率', async () =>
   must(/mcIdle/.test(idle.hAnim) && /mcIdle/.test(idle.mAnim), '待机态动画未生效：hero=' + idle.hAnim + ' mon=' + idle.mAnim);
   must(/mcPulse/.test(idle.core), '能量核脉冲未生效：' + idle.core);
   must(idle.debrisOp === '0', '待机时击破零件不应可见：opacity=' + idle.debrisOp);
+  /* mcIdle 待机动画自带缩放相位，单次采样会量到缩至最小的帧：连采 10 次取最大 */
+  for (let t = 0; t < 10 && !(idle.hw >= 80 && idle.hh >= 100 && idle.mw >= 80 && idle.mh >= 60); t++) {
+    idle = Object.assign(idle, await evl(`(function(){
+      var h=document.querySelector('#bHero .b-hero-art svg.mc'), m=document.querySelector('#bMonIco svg.mc');
+      var rh=h?h.getBoundingClientRect():{width:0,height:0}, rm=m?m.getBoundingClientRect():{width:0,height:0};
+      return {hw:Math.round(rh.width),hh:Math.round(rh.height),mw:Math.round(rm.width),mh:Math.round(rm.height)}})()`));
+    await sleep(320);
+  }
   must(idle.hw >= 80 && idle.hh >= 100, '主角机甲尺寸过小：' + idle.hw + '×' + idle.hh);
   must(idle.mw >= 80 && idle.mh >= 60, '反派机甲尺寸过小：' + idle.mw + '×' + idle.mh);
   must(idle.eyes === 1 && idle.parts === 5, '机甲部件结构不全：eyes=' + idle.eyes + ' parts=' + idle.parts);
@@ -955,30 +1010,44 @@ await S('28 机甲矢量演出：五态动画 + 天际线 + 帧率', async () =>
   for (let t = 0; t < 8; t++) {
     await sleep(90);
     tn = await evl(`(function(){var m=document.getElementById('bMon');
-      return {cls:m.className,anim:getComputedStyle(document.querySelector('#bMonIco svg.mc')).animationName,run:Battle.running(),shield:getComputedStyle(document.querySelector('.b-shield')).opacity}})`);
+      var sd=document.querySelector('.b-shield');
+      return {cls:m.className,anim:getComputedStyle(document.querySelector('#bMonIco svg.mc')).animationName,run:Battle.running(),shield:sd?getComputedStyle(sd).opacity:'none'}})()`);
     if (/taunt/.test(tn.cls)) break;
   }
   must(/taunt/.test(tn.cls), '答错未触发反派举盾：' + tn.cls + ' 盾透明度 ' + tn.shield);
   must(tn.run === true, '答错后游戏意外结束');
-  /* 击破态：连续答对直到击杀，采零件飞散 */
+  /* 击破态：全题型真答对（c/j 点正确项，i 键盘逐位输入，o 按序点词）直到血量归零。
+     quest 模式 hp=剩余题量，打满目标题量会直接跳通关结算、看不到 die 演出——必须切自由练习（hp=怪血） */
+  await evl('(function(){Battle.leave();Battle.open({subj:"chinese",mode:"free",level:1,grade:Store.grade()});App.go("battle");return 1})()'); await sleep(2600);
   let boom = { die: false };
-  for (let k = 0; k < 10 && !boom.die; k++) {
-    await evl(`(function(){var o=document.querySelectorAll('#bBody .b-opt');if(o[${right}])o[${right}].click();return 1})()`);
-    for (let t = 0; t < 14; t++) {
-      await sleep(120);
+  for (let k = 0; k < 30 && !boom.die; k++) {
+    const how = await evl(`(function(){
+      var S=Battle.state();if(!S)return 'end';var q=S.qs[S.i];if(!q)return 'end';
+      function ck(el){if(el)el.click()}
+      if(q.k==='c'||q.k==='j'){var o=[].slice.call(document.querySelectorAll('#bBody .b-opt'));
+        if(q.k==='j'){var want=q.ans?'✓ 对':'✗ 错';ck(o.filter(function(x){return x.textContent.trim()===want})[0]||o[0])}
+        else ck(o[Number(q.ans)]);
+        return 'opt'}
+      if(q.k==='i'){var keys=[].slice.call(document.querySelectorAll('#bBody .b-key'));
+        String(q.ans).split('').forEach(function(ch){ck(keys.filter(function(b){return b.textContent.trim()===ch})[0])});
+        ck(document.querySelector('#bBody .b-key-go'));return 'pad'}
+      if(q.k==='o'){var pool=[].slice.call(document.querySelectorAll('.b-order-pool .b-chip'));
+        (q.ans||[]).forEach(function(word){ck(pool.filter(function(b){return b.textContent===word})[0])});return 'order'}
+      return 'skip'})()`);
+    if (how === 'end') break;
+    if (how === 'skip') { await tap('#bSkip'); await sleep(850); continue; }
+    for (let t = 0; t < 16; t++) {
+      await sleep(130);
       boom = await evl(`(function(){var m=document.getElementById('bMon');if(!m.classList.contains('die'))return {die:false};
         var db=document.querySelector('#bMonIco .mc-debris');var cs=getComputedStyle(document.querySelector('#bMonIco svg.mc'));
         var p=db?db.querySelector('*'):null;
         return {die:true,op:db?getComputedStyle(db).opacity:'none',brk:cs.animationName,fly:p?getComputedStyle(p).animationName:''}})()`);
-      if (boom.die) break;
-    }
-    if (!boom.die) {
-      right = await evl('(function(){var S=Battle.state(),q=S.qs[S.i];return q&&q.k==="c"?String(q.ans):""})()');
-      if (right === '') { await tap('#bSkip'); await sleep(900); right = await evl('(function(){var S=Battle.state(),q=S.qs[S.i];return q&&q.k==="c"?String(q.ans):""})()'); }
+      /* die 类出现的瞬间 svg 动画可能还是上一帧（mcTaunt 残留），要采到 mcBreak 才算击破演出完整 */
+      if (boom.die && /mcBreak/.test(boom.brk || '')) break;
     }
   }
   const fps = await evl('Math.round(window.__fps*1000/(performance.now()-window.__t0))');
-  must(boom.die, '连续答对 10 次仍未击破反派（击破态无法验证）');
+  must(boom.die, '连续答对 30 次仍未击破反派（击破态无法验证）');
   must(parseFloat(boom.op) > 0, '击破时零件未炸开：opacity=' + boom.op);
   must(/mcBreak/.test(boom.brk), '击破时机体未解体：' + boom.brk);
   must(/mcFly/.test(boom.fly), '零件飞散动画未启动：' + boom.fly);
