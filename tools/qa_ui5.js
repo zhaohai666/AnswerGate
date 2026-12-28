@@ -152,7 +152,7 @@ const hp0 = S.hp, coins0 = win.Store.coins();
 const q0 = curQ();
 const wrongBefore = win.Store.mistakeCount();
 ok(answer(false), '第 1 题作答控件未渲染');
-await sleep(950);
+await sleep(2350);   /* 答错反馈停留 2150ms，期间展示正确答案与解析 */
 let st = win.Battle.state();
 ok(st && st.mode === 'quest', '答错后游戏被结束了（违反 FRD 核心规则）');
 ok(st.wrong === 1 && st.right === 0, '答错计数异常 right=' + st.right + ' wrong=' + st.wrong);
@@ -166,7 +166,7 @@ let attacks = 0;
 for (let i = 0; i < 12; i++) {
   if (!win.Battle.state()) break;
   const before = win.Battle.state().hp;
-  answer(true); await sleep(930);
+  answer(true); await sleep(1600);   /* 答对反馈停留 1450ms，期间展示攻击与正确答案 */
   const after = win.Battle.state();
   if (!after) { attacks++; break; }
   if (after.hp === before - 1) attacks++;
@@ -191,6 +191,9 @@ const mons = win.CONTENT.monsters('chinese', 1);
 ok(mons.reduce((a, m) => a + m.hp, 0) === 8, '第 1 关怪物血量之和应等于目标题量 8');
 const mons10 = win.CONTENT.monsters('math', 10);
 ok(mons10.reduce((a, m) => a + m.hp, 0) === 20 && mons10.length === 1 && mons10[0].boss, 'BOSS 关编排异常');
+const lvForms = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map(n => win.CONTENT.monsters('math', n).map(m => m.ico).join('+'));
+ok(new Set(lvForms).size === 10, '10 关怪物未逐关差异化：' + lvForms.join(' | '));
+ok(lvForms.some(s => s.indexOf('🐛') >= 0) && mons10[0].ico === '🥔' && mons10[0].prop === '🍃', '参考视频的毛虫/叶盾 BOSS 编成未生效');
 
 /* 6. 错题本与重做 */
 click($('#ovBack')); await sleep(80);
@@ -383,8 +386,8 @@ ok(/applyOrientation\(\)/.test(mainJava) && /smallestScreenWidthDp\s*>=\s*600/.t
    /SCREEN_ORIENTATION_SENSOR_LANDSCAPE/.test(mainJava) && /SCREEN_ORIENTATION_UNSPECIFIED/.test(mainJava),
    'MainActivity 未按 sw≥600dp 区分手机锁横屏/平板自由旋转');
 const vcs = +(gradle.match(/versionCode (\d+)/) || [0, 0])[1];
-ok(vcs >= 77 && /versionName '6\.3\.6'/.test(gradle), '版本号未升到 77 / 6.3.6（当前 ' + vcs + '）');
-ok(/\\"version\\":\\"6\.3\.6\\"/.test(mainJava), '原生 appInfo 版本号未同步 6.3.6');
+ok(vcs >= 78 && /versionName '6\.3\.7'/.test(gradle), '版本号未升到 78 / 6.3.7（当前 ' + vcs + '）');
+ok(/\\"version\\":\\"6\.3\.7\\"/.test(mainJava), '原生 appInfo 版本号未同步 6.3.7');
 ok(/@media \(orientation: landscape\)/.test(fsx), 'v6.css 缺横屏布局层');
 ok(/@media \(orientation: portrait\)/.test(fsx), 'v6.css 缺竖屏回退层');
 ok(/TABLET-BEGIN[\s\S]*?@media \(min-width: 900px\) and \(orientation: landscape\)[\s\S]*?@media \(min-width: 720px\) and \(orientation: portrait\)[\s\S]*?TABLET-END/.test(fsx),
@@ -482,6 +485,11 @@ ok(/\.b-opts\s*\{[^}]*repeat\(4,\s*1fr\)/.test(bg), '背景演出层未把选项
 ok(/\.b-tools\s*\{[^}]*position:\s*absolute/.test(bg) && /\.b-tag\s*\{[^}]*padding-right:\s*210px/.test(bg), '工具条未收进标签行右上角（会多占一行吃掉动画高度）');
 ok(/\.b-hero-name\s*\{[^}]*display:\s*none/.test(bg) && /\.b-mon-name\s*\{[^}]*white-space:\s*nowrap/.test(bg), '横屏名牌未收口（主角名牌应隐藏、反派名牌应单行，避免撞 HUD）');
 ok(/\.b-q\.judge-on\s*\{[^}]*max-height:\s*6[0-9]%/.test(bg), '答错解析态未放宽卡片高度（解析会被 overflow 切断）');
+ok(/FEEDBACK_MS\s*=\s*\{\s*right:\s*1[3-9]\d\d,\s*wrong:\s*2[0-9]\d\d/.test(bjs), '答题对错反馈停留时长未延长到可读窗口（right≥1300 / wrong≥2000）');
+ok(/\.b-judge\.judge-in/.test(fsx) && /\.b-judge\.judge-out/.test(fsx), '答题反馈缺少入场与淡出动效');
+ok(/b-prop-throw/.test(bjs) && /b-splash/.test(bjs) && /dodge\(\)/.test(bjs), '打怪动画缺道具破盾/水花/嘲讽联动');
+ok(/monSquash/.test(fsx) && /monLaugh/.test(fsx) && /\.b-mon-prop/.test(fsx) && /\.b-mon-squad/.test(fsx),
+   '打怪动画缺后仰压扁、大笑嘲讽、手持道具或随从小怪样式');
 ok(/\.b-sc-city\s*\{[^}]*bottom:\s*4?7?%/.test(fsx.slice(fsx.indexOf(MB), fsx.indexOf(ME))) || /\.b-sc-city\s*\{[^}]*bottom:\s*4[57]%/.test(bg), '天际线仍贴屏幕底边，会被题面整条盖住');
 /* P1-5：毛玻璃不可用时的兜底底色 */
 ok(/@supports not \(\(backdrop-filter/.test(fsx) && /rgba\(10,14,26,\.9[03]\)/.test(fsx) &&
@@ -531,15 +539,15 @@ ok($('#screen-battle').textContent.includes('-1'), '没有伤害飘字');
 await sleep(700);
 ok(win.Battle.state().hp === v6_hp0 - 1, '答对未按规则掉 1 点血');
 
-/* 连击 ≥3：印章 + 灼烧/震动类 */
-for (let i = 0; i < 3; i++) {
-  await sleep(500);
+/* 连击 ≥3：印章 + 灼烧/震动类（每题反馈停留 1450ms，等锁释放再答下一题） */
+for (let i = 0; i < 2; i++) {
+  await sleep(1600);
   if (!curQ()) break;
   answer(true);
   await sleep(420);
   if (win.Battle.state().combo >= 3) ok($$('.b-combo').length > 0 || $('#screen-battle').textContent.includes('×1.5'), '连击未出现强化特效/加成飘字');
 }
-await sleep(900);
+await sleep(1600);
 
 /* 答错：怪物举盾躲开、血量不变 */
 const v6_hp1 = win.Battle.state().hp, v6_misBefore = win.Store.mistakeCount();
@@ -548,6 +556,7 @@ await sleep(140);
 ok($('#bMon').classList.contains('taunt'), '答错没有「躲开了」举盾动画');
 ok($('#screen-battle').textContent.includes('躲开'), '答错没有躲开提示');
 await sleep(1000);
+ok($('#bMon').classList.contains('taunt'), '答错嘲讽未在解析停留期间持续（应约 1.4s）');
 ok(win.Battle.state().hp === v6_hp1, '答错居然扣了血（违反「答对才攻击」）');
 ok(win.Store.mistakeCount() === v6_misBefore + 1, '答错未收录错题本');
 win.Battle.stop();
@@ -557,8 +566,8 @@ const v6_sr = win.document.createElement('div');
 v6_sr.innerHTML = (() => { win.Battle.open({ subj: 'chinese', mode: 'free', count: 1, grade: 6, difficulty: 1, pool: ['cn_syn'] }); return ''; })();
 await waitQ();
 answer(true);
-await sleep(1400);
-const v6_over = $$('.b-over').pop() || document;
+await sleep(1700);
+const v6_over = $$('.b-over').pop() || win.document;
 const v6_starN = Array.from(v6_over.querySelectorAll('.b-stars b')).length;
 ok(v6_starN === 3, '结算页星星未渲染成 3 颗：' + v6_starN);
 ok(Array.from(v6_over.querySelectorAll('.b-stars b.on')).length >= 1, '结算星星未点亮任何一颗');
@@ -608,7 +617,8 @@ const TH = win.Battle.THEMES || {};
 ok(['plant', 'ultra', 'robot'].every(k => TH[k]) && !TH.classic, '主题表不是三套（经典应下线）：' + Object.keys(TH).join(','));
 ['plant', 'ultra', 'robot'].forEach(k => {
   const t = TH[k];
-  ok(t.hero && Array.isArray(t.mons) && t.mons.length === 4 && t.boss && t.shot.length === 3 && t.ko && t.decor.length >= 6,
+  ok(t.hero && Array.isArray(t.mons) && t.mons.length === 4 && Array.isArray(t.levelIcos) && t.levelIcos.length >= 20 &&
+     t.boss && t.shot.length === 3 && t.ko && t.decor.length >= 6,
     '主题 ' + k + ' 配置不完整');
 });
 click($$('#gBody [data-seg="theme"]').find(b => b.getAttribute('data-v') === 'plant'));

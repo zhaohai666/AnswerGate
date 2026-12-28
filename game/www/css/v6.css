@@ -1443,3 +1443,72 @@ html, body { height: 100%; overflow: hidden; }
   .st-cards { grid-template-columns: repeat(2, 1fr); }
 }
 /* ==== TABLET-END ==== */
+
+/* ==== FEEDBACK-BEGIN ==== 答题对错提示：清晰入场 + 停留可读 + 末端淡出（不闪一下就消失） */
+@keyframes judgeIn {
+  0%   { opacity: .15; margin-top: -8px; }
+  65%  { opacity: 1;   margin-top: 2px; }
+  100% { opacity: 1;   margin-top: 0; }
+}
+.b-judge.judge-in  { animation: judgeIn .26s ease-out both; }
+.b-judge.judge-out { opacity: 0; transition: opacity .28s ease; }
+.b-judge.right .b-judge-main { color: #8DF7C8; font-weight: 900; }
+.b-judge.wrong .b-judge-main { color: #FFD889; font-weight: 900; }
+.b-judge .b-judge-ans b { color: #8DF7C8; }
+/* ==== FEEDBACK-END ==== */
+
+/* ==== MONSTER-ANIM-BEGIN ==== 参考视频打怪方式：手持道具 / 随从小怪 / 水滴弹 /
+   命中后仰压扁+白闪 / 答错大笑嘲讽 / BOSS 举叶盾 + 道具破盾 */
+.b-mon-prop {
+  position: absolute; right: -4%; bottom: 6%; font-size: .4em; line-height: 1;
+  transform-origin: 20% 80%; pointer-events: none; z-index: 2;
+}
+.b-mon-squad {
+  position: absolute; left: -36%; bottom: 8%; display: flex; align-items: flex-end; gap: .04em;
+  pointer-events: none; z-index: 0;
+}
+.b-mon-squad i { font-style: normal; font-size: .36em; line-height: 1; animation: squadBob 2.2s ease-in-out infinite; }
+.b-mon-squad i:nth-child(2) { font-size: .3em; animation-delay: .65s; }
+@keyframes squadBob { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-6px) rotate(-5deg); } }
+@keyframes propCast { 0%, 100% { transform: rotate(-14deg); } 50% { transform: rotate(16deg) translate(-3px, -4px); } }
+@keyframes propHold { 0%, 100% { transform: rotate(-6deg) scale(1); } 50% { transform: rotate(8deg) scale(1.1); } }
+@keyframes propWave { 0%, 100% { transform: rotate(-20deg); } 50% { transform: rotate(22deg); } }
+.b-mon.mv-cast .b-mon-prop { animation: propCast 1.5s ease-in-out infinite; }
+.b-mon.mv-shield .b-mon-prop { animation: propHold 1.8s ease-in-out infinite; }
+.b-mon.mv-laugh .b-mon-prop { animation: propWave 1.1s ease-in-out infinite; }
+.b-mon.mv-slime .b-mon-prop { animation: propWave 1.9s ease-in-out infinite; }
+@keyframes slimeIdle { 0%, 100% { transform: scale(1, 1); } 50% { transform: scale(1.08, .92) translateY(3px); } }
+@keyframes laughIdle { 0%, 100% { transform: translateY(0) scale(1); } 50% { transform: translateY(-5px) scale(1.04, .96); } }
+@keyframes shieldIdle { 0%, 100% { transform: rotate(-2deg); } 50% { transform: rotate(3deg) translateY(-2px); } }
+.b-mon.mv-slime:not(.hit):not(.taunt):not(.die) .b-mon-body { animation: slimeIdle 2.1s ease-in-out infinite; }
+.b-mon.mv-laugh:not(.hit):not(.taunt):not(.die) .b-mon-body { animation: laughIdle 1.7s ease-in-out infinite; }
+.b-mon.mv-shield:not(.hit):not(.taunt):not(.die):not(.guard-break) .b-mon-body { animation: shieldIdle 2.4s ease-in-out infinite; }
+/* 命中：后仰 + 压扁 + 白闪（视频同款受击反馈） */
+@keyframes monSquash {
+  0%   { transform: translateX(0) scale(1, 1) rotate(0); filter: none; }
+  22%  { transform: translateX(14px) scale(1.22, .76) rotate(8deg); filter: brightness(1.75); }
+  55%  { transform: translateX(-6px) scale(.92, 1.08) rotate(-4deg); filter: brightness(1.2); }
+  100% { transform: translateX(0) scale(1, 1) rotate(0); filter: none; }
+}
+#screen-battle .b-mon.hit:not(.mecha) .b-mon-body { animation: monSquash .52s cubic-bezier(.25, 1.4, .5, 1) both; }
+/* 答错：怪物大笑嘲讽，与 2150ms 解析停留同频 */
+@keyframes monLaugh {
+  0%, 100% { transform: translateY(0) scale(1) rotate(0); }
+  20%, 60% { transform: translateY(-10px) scale(1.08, .92) rotate(-5deg); }
+  40%, 80% { transform: translateY(-6px) scale(1.04, .96) rotate(5deg); }
+}
+#screen-battle .b-mon.taunt:not(.mecha) .b-mon-body { animation: monLaugh 1.35s ease-in-out both; }
+/* 水滴弹与水花：沿用主题弹道符号，补蓝色光束与水花粒子 */
+#bFx .b-shot.b-shot-water { filter: drop-shadow(0 0 7px rgba(88, 212, 255, .95)); }
+.b-splash {
+  position: absolute; width: 12px; height: 12px; margin: -6px 0 0 -6px; border-radius: 50%;
+  background: radial-gradient(circle, rgba(255,255,255,.95) 0%, rgba(88,212,255,.75) 45%, rgba(88,212,255,0) 75%);
+  animation: splashOut .46s ease-out forwards;
+}
+@keyframes splashOut { 0% { transform: scale(.35); opacity: 1; } 100% { transform: scale(4.2); opacity: 0; } }
+.b-prop-throw {
+  position: absolute; font-size: 28px; line-height: 1; margin: -14px 0 0 -14px;
+  animation: throwSpin .34s cubic-bezier(.2, .6, .4, 1) forwards;
+}
+@keyframes throwSpin { 0% { transform: scale(.7) rotate(0); opacity: 1; } 100% { transform: scale(1.15) rotate(220deg); opacity: 0; } }
+/* ==== MONSTER-ANIM-END ==== */

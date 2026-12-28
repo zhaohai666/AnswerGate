@@ -9,6 +9,7 @@
 
   var TARGETS = [8, 10, 10, 12, 12, 15, 15, 15, 20, 20];
 
+  /* 旧学科怪物表仅作非四科兜底；四科关卡按下方 LEVEL_FORMS 逐关编排 */
   var MONSTERS = {
     chinese: [['👻', '错字小妖'], ['🦇', '拼音蝙蝠'], ['🕷️', '乱序蜘蛛'], ['🐗', '马虎野猪'], ['👹', '含糊巨人'],
       ['🧟', '遗忘僵尸'], ['🐍', '绕口令蛇'], ['🦂', '马虎蝎子'], ['🐲', '文言小龙'], ['🀄', '书院大魔王']],
@@ -19,6 +20,21 @@
     general: [['🌫️', '迷雾精'], ['🦟', '常识蚊'], ['🐒', '调皮猴'], ['🦇', '深夜蝠'], ['🕵️', '谜题侦探'],
       ['🧙', '女巫博士'], ['🐊', '鳄鱼守卫'], ['🦅', '风鹰'], ['🐢', '千年龟'], ['🌋', '火山巨兽']]
   };
+
+  /* 参考视频「关卡不同、打的怪兽也不同」重编：10 关怪物形象、随从组合与战斗动作逐关变化。
+     行格式：[图标, 名称, 手持道具, 动作(cast/slime/laugh/shield)]；squad 为同屏小怪陪衬（不影响血量编排）。 */
+  var LEVEL_FORMS = [
+    { squad: ['🍄'], forms: [['🐛', '皇冠毛虫', '🪄', 'cast']] },
+    { squad: ['🫧', '🐛'], forms: [['🍄', '蘑菇帽虫', '🧹', 'cast']] },
+    { squad: [], forms: [['🫧', '蓝果冻怪', '💧', 'slime'], ['🐛', '小绿毛虫', '🌿', 'cast']] },
+    { squad: ['🫧'], forms: [['💗', '粉豆怪', '💥', 'laugh'], ['💧', '蓝水滴怪', '🫧', 'slime']] },
+    { squad: [], forms: [['🦊', '捣蛋小狐', '🍃', 'cast'], ['🐸', '荷叶青蛙', '🪷', 'slime']] },
+    { squad: [], forms: [['🦉', '夜枭博士', '📖', 'cast'], ['🦇', '回声蝙蝠', '🔊', 'laugh'], ['🕷️', '网丝蜘蛛', '🕸️', 'shield']] },
+    { squad: [], forms: [['🐢', '铁壳龟', '🛡️', 'shield'], ['🦀', '钳子蟹', '🔧', 'cast'], ['🐟', '泡泡鱼', '🫧', 'slime']] },
+    { squad: [], forms: [['🐺', '雪原狼', '❄️', 'laugh'], ['🧊', '冰晶怪', '💎', 'shield'], ['⛄', '雪球怪', '⛄', 'slime']] },
+    { squad: [], forms: [['🔥', '火苗精', '🔥', 'cast'], ['🦎', '熔岩蜥', '🌋', 'laugh'], ['🗿', '岩石巨怪', '🛡️', 'shield']] },
+    { squad: ['🫧', '🐛'], forms: [['🥔', '叶盾魔王', '🍃', 'shield']] }
+  ];
 
   var SUBJECTS = {
     chinese: { key: 'chinese', name: '语文之门', ico: '📜', color: '#FF5F7E', desc: '听说读写 · 字词古诗', mods: [null] },
@@ -135,16 +151,23 @@
     },
     targetOf: function (n) { return TARGETS[Math.max(0, Math.min(9, n - 1))]; },
 
-    /** 本关怪物编成：血量之和 = 目标答题量 */
+    /** 本关怪物编成：逐关不同形象/道具/动作，血量之和恒等于目标答题量 */
     monsters: function (subj, n) {
-      var need = this.targetOf(n), table = MONSTERS[subj] || MONSTERS.chinese;
-      var count = n <= 2 ? 1 : (n <= 5 ? 2 : (n <= 8 ? 3 : (n === 9 ? 3 : 1)));
-      if (n === 10) count = 1;
-      var per = Math.ceil(need / count), out = [];
-      for (var i = 0; i < count; i++) out.push({ ico: table[Math.min(9, n - 1)][0], name: table[Math.min(9, n - 1)][1], hp: Math.min(per, need - i * per) });
-      if (n === 10) out[0] = { ico: '🐲', name: (SUBJECTS[subj] ? '大魔王' : '魔王'), hp: need, boss: true };
-      out = out.filter(function (m) { return m.hp > 0; });
-      return out;
+      var need = this.targetOf(n);
+      var lv = Math.max(1, Math.min(10, n | 0));
+      var spec = LEVEL_FORMS[lv - 1];
+      var forms = spec.forms;
+      var per = Math.ceil(need / forms.length), out = [];
+      for (var i = 0; i < forms.length; i++) {
+        var f = forms[i];
+        out.push({ ico: f[0], name: f[1], prop: f[2], move: f[3],
+          squad: i === forms.length - 1 ? spec.squad : [], hp: Math.min(per, need - i * per) });
+      }
+      if (lv === 10) {
+        out[0].boss = true;
+        out[0].name = SUBJECTS[subj] ? (SUBJECTS[subj].name.slice(0, 2) + '大魔王') : '大魔王';
+      }
+      return out.filter(function (m) { return m.hp > 0; });
     },
 
     /** 当前设备 + 设置下，该学科该年级可用的题型（听说题会自动剔除） */

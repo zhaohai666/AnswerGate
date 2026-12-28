@@ -102,7 +102,7 @@
       '  <div class="b-mon" id="bMon">' +
       '    <div class="b-mon-name" id="bMonName">小怪兽</div>' +
       '    <div class="b-mon-hp"><i id="bMonHp"></i></div>' +
-      '    <div class="b-mon-body"><span id="bMonIco">👻</span><span class="b-mon-ring"></span><span class="b-shield">🛡️</span></div>' +
+      '    <div class="b-mon-body"><span id="bMonIco">👻</span><span class="b-mon-prop" id="bMonProp"></span><span class="b-mon-squad" id="bMonSquad"></span><span class="b-mon-ring"></span><span class="b-shield">🛡️</span></div>' +
       '    <div class="b-mon-shadow"></div>' +
       '    <div class="b-mon-tip" id="bMonTip">答对一题就能攻击一次！</div>' +
       '  </div>' +
@@ -126,7 +126,8 @@
     el.quit = $('bQuit'); el.count = $('bCount'); el.mode = $('bMode'); el.bar = $('bBar');
     el.marker = $('bProgMarker'); el.barUnder = $('bBarUnder'); el.hammer = $('bProgHammer');
     el.who = $('bWho'); el.mon = $('bMon'); el.monName = $('bMonName'); el.monHp = $('bMonHp');
-    el.monIco = $('bMonIco'); el.monTip = $('bMonTip'); el.hero = $('bHero'); el.fx = $('bFx');
+    el.monIco = $('bMonIco'); el.monProp = $('bMonProp'); el.monSquad = $('bMonSquad');
+    el.monTip = $('bMonTip'); el.hero = $('bHero'); el.fx = $('bFx');
     el.decor = $('bDecor'); el.flash = $('bFlash');
     el.far = $('bScFar'); el.mid = $('bScMid'); el.front = $('bScFront'); el.weather = $('bScWeather');
     el.heroImg = $('bHeroImg'); el.heroName = $('bHeroName');
@@ -191,6 +192,15 @@
     }
     el.mon.classList.remove('die');
     el.monName.textContent = monLabel(S.mon, S.mi);
+    /* 每关专属道具、随从小怪与动作类型（参考视频的关卡差异化怪物编成） */
+    if (el.monProp) el.monProp.textContent = S.mon.prop || '';
+    if (el.monSquad) el.monSquad.innerHTML = (S.mon.squad || []).map(function (x) {
+      return '<i>' + x + '</i>';
+    }).join('');
+    el.mon.classList.remove('mv-cast', 'mv-slime', 'mv-laugh', 'mv-shield');
+    el.mon.classList.add('mv-' + (S.mon.move || 'cast'));
+    var sh = el.mon.querySelector('.b-shield');
+    if (sh) sh.textContent = (S.mon.move === 'shield' || S.mon.boss) ? '🍃' : '🛡️';
     el.monTip.textContent = S.mon.boss ? 'BOSS！多点几下定能打过！' : '答对一题就能攻击一次！';
     el.mon.classList.toggle('boss', !!S.mon.boss);
     el.mon.classList.remove('guard', 'guard-break');
@@ -231,18 +241,21 @@
 
   /* ===== 闯关动画主题（家长设置 → 玩法 → 闯关动画）===== */
   /* 每套主题换的是「打怪演出」：主角形象、敌人牌面、弹道符号、场景配色、命中特效与击杀台词 */
+  /* 关卡差异化怪物牌面（见 content.js LEVEL_FORMS）：每关专属形象独立于主题兜底牌面 */
+  var LEVEL_MON_ICOS = ['🐛', '🍄', '🫧', '💗', '💧', '🦊', '🐸', '🦉', '🦇', '🕷️',
+    '🐢', '🦀', '🐟', '🐺', '🧊', '⛄', '🔥', '🦎', '🗿', '🥔'];
   var THEMES = {
-    plant: { key: 'plant', n: '植物大战僵尸', chip: '🌻', hero: '🌻', mons: ['🧟', '🧟‍♂️', '🧟‍♀️', '🧟'], boss: '🧟‍♂️',
+    plant: { key: 'plant', n: '植物大战僵尸', chip: '🌻', hero: '🌻', mons: ['🧟', '🧟‍♂️', '🧟‍♀️', '🧟'], levelIcos: LEVEL_MON_ICOS, boss: '🧟‍♂️',
       shot: ['🟢', '🌻', '☀️'], decor: ['🌿', '🍄', '🌷', '🪴', '🌼', '🍃'], cloud: '🌤️',
       fx: ['#8CE99A', '#FFD166', '#69DB7C', '#FF9F2E'], ko: '被豌豆打倒，化成肥料啦！' },
-    ultra: { key: 'ultra', n: '奥特曼大战怪兽', chip: '🦸', hero: '🦸', mons: ['👾', '🛸', '🦖', '🐙'], boss: '🐉',
+    ultra: { key: 'ultra', n: '奥特曼大战怪兽', chip: '🦸', hero: '🦸', mons: ['👾', '🛸', '🦖', '🐙'], levelIcos: LEVEL_MON_ICOS, boss: '🐉',
       shot: ['✨', '💥', '🌟'], decor: ['🏙️', '🌃', '🛰️', '🌆', '⚡', '🌙'], cloud: '🌙',
       fx: ['#6FE3FF', '#FFD166', '#FFFFFF', '#9F7CFF'], ko: '被光之光线打回宇宙啦！' },
     robot: { key: 'robot', n: '大战变形金刚', chip: '🤖', hero: '🤖', mons: ['✈️', '🛸', '⚙️', '🦾'], boss: '👿',
       shot: ['🚀', '💥', '⚙️'], decor: ['⚙️', '🔩', '🔧', '💾', '🔋', '🛞'], cloud: '🛰️',
       fx: ['#FFB84D', '#C0C8D8', '#6FE3FF', '#FF7A6B'], ko: '被打得零件乱飞！',
       /* 原创矢量机甲（mecha.js）：主角两套轮换、反派小兵两类、BOSS 一套，舞台带钢铁城市天际线 */
-      city: true, heroArt: ['truck', 'scout'], heroNames: ['重卡首领', '甲壳虫侦察兵'],
+      levelIcos: LEVEL_MON_ICOS, city: true, heroArt: ['truck', 'scout'], heroNames: ['重卡首领', '甲壳虫侦察兵'],
       monArt: ['jet', 'drone', 'jet', 'drone'], monNames: ['喷气战机兵', '齿轮无人机', '红灰战机', '齿轮巡哨'], bossArt: 'tyrant', bossName: '紫灰反派首领' }
   };
   /** 当前动画主题（读家长设置，未设置时用经典） */
@@ -265,9 +278,10 @@
     if (!t.heroArt) return '';
     return t.heroArt[(Math.max(0, (S.level || 1) - 1)) % t.heroArt.length];
   }
-  /** 当前主题下的敌人牌面（BOSS 用专属形象） */
+  /** 当前关卡怪物牌面：优先用逐关编成的专属形象（THEMES.mons 覆盖全部关卡形象），缺省才回落主题怪 */
   function monIco(m, mi) {
     var t = TH();
+    if (m && m.ico && (!t.levelIcos || t.levelIcos.indexOf(m.ico) >= 0)) return m.ico;
     if (!t.mons || !m) return (m && m.ico) || '👻';
     return (m.boss && t.boss) ? t.boss : t.mons[(mi || 0) % t.mons.length];
   }
@@ -822,6 +836,9 @@
   }
 
   /* ---------------- 判定与反馈 ---------------- */
+  /* 参考视频：答对后选项变绿 + 弹道命中，答错后怪物嘲讽并停留展示正确答案与解析
+     反馈停留窗口从原先 820ms 延长到可读时长，末尾 280ms 淡出，不闪一下就消失 */
+  var FEEDBACK_MS = { right: 1450, wrong: 2150 };
   function answer(ok, given, btn, extraLock) {
     if (LOCK || !S) return;
     LOCK = true;
@@ -855,12 +872,17 @@
       markRight(q);
     }
     paintHp();
+    var hold = ok ? FEEDBACK_MS.right : FEEDBACK_MS.wrong;
+    later(function () {
+      el.judge.classList.remove('judge-in');   /* 入场动画 both 会锁住 opacity，先卸掉才能平滑淡出 */
+      el.judge.classList.add('judge-out');
+    }, Math.max(200, hold - 280));
     later(function () {
       S.i++;
       if (S.i >= S.target) return settle();
       if (S.mon && S.hp <= 0) nextMonster(false);
       render();
-    }, 820);
+    }, hold);
   }
 
   function stopVoiceSoon() { try { Voice.stopListen(); Voice.stopSpeak(); } catch (e) {} }
@@ -872,15 +894,19 @@
     var crit = S.combo >= 3;
     var dmg = 1 + (crit ? 0.5 : 0);
     S.hp = Math.max(0, S.hp - 1);
-    /* BOSS 举盾：答对先用道具破盾，再接弹道命中 */
+    /* BOSS 举盾：答对先从主角思维气泡掷出道具破盾，再接弹道命中（参考视频「道具破盾」） */
+    var hero = el.hero.querySelector('.b-hero-img, .b-hero-emoji') || el.hero;
+    var from = rectIn(hero, el.fx), to = rectIn(el.monIco, el.fx);
     if (el.mon.classList.contains('guard')) {
       el.mon.classList.remove('guard');
       el.mon.classList.add('guard-break');
       Sound.sfx('prop');
+      var bubble = el.hero.querySelector('.b-hero-bubble');
+      var pf = rectIn(bubble || el.hero, el.fx);
+      var prop = fxNode('b-prop-throw', (bubble && bubble.textContent) || '🔨', pf.x + 8, pf.y - 12);
+      fly(prop, to.x - pf.x - 16, to.y - pf.y - 10, 260, 'cubic-bezier(.2,.6,.4,1)');
+      fxLater(function () { prop.parentNode && prop.parentNode.removeChild(prop); }, 380);
     }
-    var hero = el.hero.querySelector('.b-hero-img, .b-hero-emoji') || el.hero;
-    /* 基准用特效容器自身（#bFx 已脱离 .b-stage 铺满整屏），横竖屏坐标都不会偏 */
-    var from = rectIn(hero, el.fx), to = rectIn(el.monIco, el.fx);
 
     /* 冲刺幅度按实测「主角→怪物」距离给 CSS 变量，铺满整屏后不再用写死的 86px */
     el.hero.style.setProperty('--lunge-x', Math.round((to.x - from.x) * 0.42) + 'px');
@@ -888,9 +914,9 @@
     el.hero.classList.add('atk');
     Sound.sfx('swing');
 
-    /* 弹道 + 拖尾 */
-    var sh = TH().shot;
-    var shot = fxNode('b-shot', crit ? sh[1] : ((S.mon && S.mon.boss) ? sh[2] : sh[0]), from.x + 6, from.y - 16);
+    /* 弹道 + 拖尾（非机甲主题加水弹蓝光，呼应参考视频水枪水滴） */
+    var sh = TH().shot, water = !TH().monArt ? ' b-shot-water' : '';
+    var shot = fxNode('b-shot' + water, crit ? sh[1] : ((S.mon && S.mon.boss) ? sh[2] : sh[0]), from.x + 6, from.y - 16);
     fly(shot, to.x - from.x, to.y - from.y + 8, 260, 'cubic-bezier(.2,.55,.5,1)');
     shot.style.opacity = '0';
     for (var i = 0; i < 4; i++) {
@@ -907,6 +933,10 @@
       el.mon.classList.add('hit');
       if (el.flash) { el.flash.classList.add('go'); fxLater(function () { el.flash.classList.remove('go'); }, 300); }
       burst(to.x, to.y, crit ? 14 : 9);
+      if (water) {
+        var sp = fxNode('b-splash', '', to.x, to.y);
+        fxLater(function () { sp.parentNode && sp.parentNode.removeChild(sp); }, 500);
+      }
       Sound.sfx('hit');
       if (crit) { Sound.sfx('combo'); comboStamp(); }
       if (S.combo >= 4 && el.stage) {
@@ -915,7 +945,7 @@
       }
       pop('-' + (dmg % 1 ? dmg.toFixed(1) : dmg) + (crit ? ' ×1.5' : ''), 0, 0, crit ? '#FF9F2E' : '#FF5F7E');
       paintHp();
-      fxLater(function () { el.hero.classList.remove('atk'); el.mon.classList.remove('hit', 'guard-break'); }, 480);
+      fxLater(function () { el.hero.classList.remove('atk'); el.mon.classList.remove('hit', 'guard-break'); }, 560);
 
       /* 击杀：旋转爆裂 + 金币飞向 HUD */
       if (S.hp <= 0) {
@@ -936,14 +966,13 @@
     fxLater(function () { n.parentNode && n.parentNode.removeChild(n); }, 950);
   }
 
-  /** 答错：怪物举盾躲开（不扣血、不结束、不刺耳） */
+  /** 答错：怪物大笑嘲讽并举盾躲开（不扣血、不结束、不刺耳；与 2150ms 解析停留同频） */
   function dodge() {
     el.mon.classList.add('taunt');
-    if (S.mon && S.mon.boss) el.mon.classList.add('guard');   /* BOSS 举盾格挡 */
+    if (S.mon && (S.mon.boss || S.mon.move === 'shield')) el.mon.classList.add('guard');
     Sound.sfx('taunt');
-    var to = rectIn(el.monIco, el.fx);
     pop('躲开了～', 0, -18, '#FFC46B');
-    fxLater(function () { el.mon.classList.remove('taunt'); }, 640);
+    fxLater(function () { el.mon.classList.remove('taunt'); }, 1400);
   }
 
   /** 飘字锚定「怪物受击点」（全屏演出下屏幕中央已无意义），dx/dy 为相对锚点的像素偏移 */
@@ -964,13 +993,18 @@
     var j = el.judge;
     j.hidden = false;
     j.className = 'b-judge ' + kind;
+    void j.offsetWidth;                          /* 重启动画，连续快答也有清晰入场 */
+    j.classList.add('judge-in');
     if (el.q) el.q.classList.add('judge-on');   /* 解析要两行，临时抬高卡片（特效层仍在其上） */
     var html = '<div class="b-judge-main">' + (kind === 'right' ? '⚔️ ' : '💛 ') + esc(text) + '</div>';
+    var at = ansText(q);
     if (kind === 'wrong') {
-      var at = ansText(q);
       if (at) html += '<div class="b-judge-ans">' + (q.k === 'say' || q.k === 'read' ? '可以说：' : '正确答案：') + '<b>' + esc(at) + '</b></div>';
       if (Store.settings().showAnswer && q.why) html += '<div class="b-judge-why">' + esc(q.why) + '</div>';
       if (Store.settings().showAnswer) html += '<div class="b-judge-tip">已放进入错题本，练两次就掌握啦。</div>';
+    } else if (at) {
+      /* 答对也把正确答案留屏，帮助孩子再确认一次，不只看一闪而过的绿框 */
+      html += '<div class="b-judge-ans">答对啦：<b>' + esc(at) + '</b></div>';
     }
     j.innerHTML = html;
   }

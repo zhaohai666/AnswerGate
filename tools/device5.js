@@ -116,7 +116,7 @@ async function playUntil(stop, maxStep = 30) {
       if (!await click('我读完了')) if (!await click('我说完了')) { await click('听示范跟读'); await click('换一道题'); }
       await sleep(950); continue;
     }
-    await answerRight(); await sleep(1000);
+    await answerRight(); await sleep(1600);
   }
   return -1;
 }
@@ -236,7 +236,7 @@ await S('6 答错 → 不攻击不结束 + 正确答案 + 收错题', async () =
   for (let i = 0; i < 10; i++) {
     const q = await curQ();
     if (q && q.k === 'c') break;
-    await answerRight(); await sleep(1050);
+    await answerRight(); await sleep(1600);
   }
   const s0 = await evl(`({hp:Battle.state().hp,wrong:Battle.state().wrong,mist:Store.mistakeCount(),on:(document.querySelector('.screen.on')||{}).id})`);
   must(s0.on === 'screen-battle', '中途离开战斗页');
@@ -280,7 +280,7 @@ await S('8 错题本：筛选 + 错题重打 + 掌握', async () => {
   must(await screen() === 'screen-battle', '未进入错题重打');
   const st = await evl(`({mode:Battle.state().mode,target:Battle.state().target,ty:Battle.state().qs.map(function(q){return q.ty}).slice(0,5)})`);
   await shot('11-mistake-redo');
-  await answerRight(); await sleep(1100);
+  await answerRight(); await sleep(1600);
   const mk = await evl(`(function(){var m=Store.mistakes()[0];return m?{ty:m.ty,wr:m.wr,ok:m.ok,mastered:!!m.mastered}:null})()`);
   await click('🏠'); await sleep(800);
   return `${l.n} 条｜筛选 ${l.flt.join('/') || '无'}｜「${l.tip}」｜重打 ${st.mode}×${st.target}（${st.ty.join(',')}）｜答对后 ${JSON.stringify(mk)}`;
@@ -693,7 +693,8 @@ await S('25 闯关动画主题：三套打怪演出生效', async () => {
       must(v.band >= 120 && v.heroVisible && v.monVisible, '主题 ' + k + ' 动画可视区不足：band=' + v.band + 'px hero=' + v.heroVisible + ' mon=' + v.monVisible);
     } else {
       must(v.hero === T[k].hero, '主题 ' + k + ' 主角未换：' + v.hero);
-      must(T[k].mons.indexOf(v.mon.trim()) >= 0, '主题 ' + k + ' 敌人牌面未换：' + v.mon);
+      must((T[k].mons || []).indexOf(v.mon.trim()) >= 0 || (T[k].levelIcos || []).indexOf(v.mon.trim()) >= 0,
+        '主题 ' + k + ' 敌人牌面未换：' + v.mon);
       must(!v.monMecha && !v.city, '主题 ' + k + ' 不应出现机甲层');
     }
     must(v.mode.indexOf(T[k].n) >= 0, '主题 ' + k + ' HUD 未标注：' + v.mode);
