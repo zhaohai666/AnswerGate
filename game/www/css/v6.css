@@ -1324,3 +1324,122 @@ html, body { height: 100%; overflow: hidden; }
   .b-intro-rain, .b-intro-cage, .b-intro-mage, .b-intro-mage i, .b-intro-chest { animation: none; }
 }
 /* ==== V67-END ==== */
+
+/* ==== TABLET-BEGIN ==== 平板模式（sw≥600dp，MainActivity 解锁方向）
+   手机横屏按 340~420 CSS px 高设计；平板横/竖屏放大触控区、题板与角色，
+   同时限制内容最大宽度居中，避免超宽屏拉伸失衡。 */
+@media (min-width: 900px) and (orientation: landscape) {
+  .screen { padding-left: max(24px, env(safe-area-inset-left)); padding-right: max(24px, env(safe-area-inset-right)); }
+
+  /* 首页：四门居中放大 */
+  #screen-home.on { max-width: 1180px; margin: 0 auto; }
+  .h-title h1 { font-size: 38px; letter-spacing: 4px; }
+  .h-title p { font-size: 16px; }
+  .h-doors { gap: 14px; margin-top: 10px; }
+  .door { min-height: 112px; padding: 14px 12px; border-radius: 24px; }
+  .door-ico { font-size: 42px; }
+  .door-b b { font-size: 22px; }
+  .door-b i { font-size: 14px; }
+  .door-go { font-size: 12.5px; }
+  .h-tip { font-size: 15px; padding: 10px 14px; }
+  .hq { min-height: 72px; border-radius: 18px; }
+  .hq span { font-size: 28px; }
+  .h-foot { font-size: 13px; }
+
+  /* 选关地图：节点与按钮按平板放大 */
+  #screen-map .m-title { font-size: 26px; }
+  #screen-map .m-head { padding: 10px 20px 4px; }
+  #screen-map .m-back, #screen-map .m-bad { width: 50px; height: 50px; font-size: 23px; }
+  #screen-map .m-meta, #screen-map .m-mods, #screen-map .m-diff, #screen-map .m-foot { padding-left: 20px; padding-right: 20px; }
+  #screen-map .m-meta span { font-size: 15px; }
+  #screen-map .m-mod { min-height: 56px; font-size: 18px; }
+  #screen-map .m-diff-b { min-height: 50px; font-size: 17px; }
+  #screen-map .m-track { gap: 26px; }
+  #screen-map .m-node { width: 144px; min-height: 144px; }
+  #screen-map .m-node-ico { font-size: 38px; }
+  #screen-map .m-node-n { font-size: 15px; }
+  #screen-map .m-node-stars { font-size: 16px; }
+
+  /* 战斗：题板、选项、数字键盘与舞台角色等比放大 */
+  #screen-battle .b-q .b-stem {
+    width: min(46%, 560px); min-height: 64px; padding: 8px 20px; border-radius: 22px;
+  }
+  #screen-battle .b-q .b-stem-txt { font-size: clamp(30px, 6.2vh, 52px); }
+  #screen-battle .b-q .b-hint-cap { font-size: 15px; padding: 4px 16px; max-width: min(520px, 86vw); }
+  #screen-battle .b-q .b-body { width: min(80%, 900px); }
+  #screen-battle .b-q .b-body.num-q { width: min(82%, 920px); }
+  #screen-battle .b-q .b-opts { gap: 14px; }
+  #screen-battle .b-q .b-opts-2 { width: min(62%, 580px); }
+  #screen-battle .b-q .b-opt {
+    min-height: clamp(66px, 16vh, 96px); padding: 6px 26px 6px 10px;
+    border-radius: 16px; font-size: clamp(24px, 6.4vh, 40px);
+  }
+  #screen-battle .b-q .b-num-pad { gap: 10px; }
+  #screen-battle .b-q .b-key {
+    min-height: clamp(60px, 14vh, 88px); border-radius: 14px; font-size: clamp(24px, 5.8vh, 36px);
+  }
+  #screen-battle .b-hero-img, #screen-battle .b-hero-art { width: 132px; height: 156px; }
+  #screen-battle .b-hero-emoji { font-size: 92px; }
+  #screen-battle .b-mon-body { font-size: 104px; }
+  #screen-battle .b-mon.boss .b-mon-body { font-size: 128px; }
+  #screen-battle .b-q .b-judge {
+    width: min(70%, 680px); max-height: 56px; font-size: 15px;
+  }
+  #screen-battle .b-q .b-judge-main { font-size: 15px; }
+  #screen-battle .b-q .b-judge-ans { font-size: 17px; }
+
+  /* 弹框与其他屏 */
+  .b-over-card { max-width: 820px; padding: 22px; }
+  .ov-card { max-width: 780px; }
+  .g-pin { max-width: 820px; }
+  .bd-grid { grid-template-columns: repeat(5, 1fr); }
+  .st-cards { grid-template-columns: repeat(4, 1fr); }
+}
+
+@media (min-width: 720px) and (orientation: portrait) {
+  /* 平板竖屏：首页 2×2 四门 + 大触控按钮 */
+  #screen-home.on { max-width: 860px; margin: 0 auto; }
+  .h-title h1 { font-size: 38px; letter-spacing: 4px; }
+  .h-title p { font-size: 15px; }
+  .h-doors { grid-template-columns: repeat(2, 1fr); gap: 16px; margin-top: 10px; }
+  .door { min-height: 128px; padding: 16px; border-radius: 24px; }
+  .door-ico { font-size: 44px; }
+  .door-b b { font-size: 23px; }
+  .door-b i { font-size: 14px; }
+  .h-tip { font-size: 15px; }
+  .hq { min-height: 70px; }
+  .hq span { font-size: 28px; }
+
+  /* 竖屏选关：改为纵向大卡片轨道，清掉横屏曲线的 --y 偏移 */
+  #screen-map .m-title { font-size: 26px; }
+  #screen-map .m-track {
+    flex-direction: column; align-items: stretch; gap: 14px;
+    overflow-x: hidden; overflow-y: auto; padding: 10px 24px 24px;
+  }
+  #screen-map .m-node {
+    width: 100%; min-height: 100px; border-radius: 22px;
+    flex-direction: row; justify-content: flex-start; gap: 16px; padding: 12px 20px;
+    transform: none;
+  }
+  #screen-map .m-node-ico { width: 56px; font-size: 40px; }
+  #screen-map .m-node-b { text-align: left; }
+  #screen-map .m-node-n { font-size: 19px; text-align: left; }
+  #screen-map .m-node-stars { font-size: 17px; }
+  #screen-map .m-mod { min-height: 54px; font-size: 18px; }
+  #screen-map .m-diff-b { min-height: 48px; font-size: 17px; }
+
+  /* 竖屏战斗（沿用 v5 纵向布局）：放大舞台、题板与选项 */
+  #screen-battle .b-stage { height: 32vh; min-height: 220px; }
+  #screen-battle .b-hero-emoji { font-size: 84px; }
+  #screen-battle .b-mon-body { font-size: 96px; }
+  #screen-battle .b-q .b-stem { font-size: 34px; min-height: 86px; }
+  #screen-battle .b-q .b-opts { gap: 12px; }
+  #screen-battle .b-q .b-opt { min-height: 76px; font-size: 26px; }
+  .b-over-card { max-width: 640px; padding: 22px; }
+
+  .ov-card { max-width: 600px; }
+  .g-pin { max-width: 640px; }
+  .bd-grid { grid-template-columns: repeat(3, 1fr); }
+  .st-cards { grid-template-columns: repeat(2, 1fr); }
+}
+/* ==== TABLET-END ==== */

@@ -8,7 +8,7 @@ import vm from 'vm';
 import { fileURLToPath } from 'url';
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(__dirname, '..', 'game', 'www', 'js');
-const FILES = ['util.js', 'grade.js', 'bank_cn.js', 'bank_cn3.js', 'bank_cn4.js', 'bank_en.js', 'bank_gen.js', 'bank_gen2.js', 'bank_gen3.js',
+const FILES = ['util.js', 'grade.js', 'bank_cn.js', 'bank_cn3.js', 'bank_cn4.js', 'bank_en.js', 'bank_gen.js', 'bank_gen2.js', 'bank_gen3.js', 'bank_gen4.js', 'bank_hanzi.js',
   'funmath.js', 'calcgen.js', 'qgen.js'];
 
 const store = {};
@@ -180,7 +180,8 @@ const dataCount = {
     win.BANK_CN.POEM.length + win.BANK_CN.IDIOM.length + win.BANK_CN.FILL.length + win.BANK_CN.CHOICE.length +
     win.BANK_CN.LISTEN.length + win.BANK_CN.PICTURE.length + win.BANK_CN.TALK.length + win.BANK_CN.READ.length,
   英语单词: win.BANK_EN.WORDS.length, 英语句子: win.BANK_EN.SENT.length, 音标: win.BANK_EN.PHON.length, 句型: win.BANK_EN.GRAM.length,
-  综合: ['life', 'sci', 'history', 'safe', 'cult'].reduce((s, k) => s + win.BANK_GN[k].length, 0)
+  综合静态: ['life', 'sci', 'history', 'safe', 'cult'].reduce((s, k) => s + win.BANK_GN[k].length, 0),
+  汉字字卡: win.BANK_HANZI.cards.length
 };
 console.log('数据表条目：' + JSON.stringify(dataCount));
 console.log('趣味数学类型：' + FUNMATH.types().length + ' / 13');

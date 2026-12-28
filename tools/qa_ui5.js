@@ -376,12 +376,19 @@ const fsx = fs.readFileSync(path.join(root, 'game/www/css/v6.css'), 'utf8');
 const mani = fs.readFileSync(path.join(root, 'android/app/src/main/AndroidManifest.xml'), 'utf8');
 const gradle = fs.readFileSync(path.join(root, 'android/app/build.gradle'), 'utf8');
 const mainJava = fs.readFileSync(path.join(root, 'android/app/src/main/java/com/answergate/quest/MainActivity.java'), 'utf8');
-ok(/android:screenOrientation="sensorLandscape"/.test(mani), '清单未锁定横屏 sensorLandscape');
+/* 平板模式：清单交还系统方向（unspecified），手机锁横屏、平板（sw≥600dp）由原生动态解锁 */
+ok(/android:screenOrientation="unspecified"/.test(mani), '清单未将方向交还系统 unspecified（平板需自由旋转）');
+ok(/supports-screens[\s\S]*?android:xlargeScreens="true"/.test(mani), '清单未声明支持 xlargeScreens 平板');
+ok(/applyOrientation\(\)/.test(mainJava) && /smallestScreenWidthDp\s*>=\s*600/.test(mainJava) &&
+   /SCREEN_ORIENTATION_SENSOR_LANDSCAPE/.test(mainJava) && /SCREEN_ORIENTATION_UNSPECIFIED/.test(mainJava),
+   'MainActivity 未按 sw≥600dp 区分手机锁横屏/平板自由旋转');
 const vcs = +(gradle.match(/versionCode (\d+)/) || [0, 0])[1];
-ok(vcs >= 76 && /versionName '6\.3\.5'/.test(gradle), '版本号未升到 76 / 6.3.5（当前 ' + vcs + '）');
-ok(/\\"version\\":\\"6\.3\.5\\"/.test(mainJava), '原生 appInfo 版本号未同步 6.3.5');
+ok(vcs >= 77 && /versionName '6\.3\.6'/.test(gradle), '版本号未升到 77 / 6.3.6（当前 ' + vcs + '）');
+ok(/\\"version\\":\\"6\.3\.6\\"/.test(mainJava), '原生 appInfo 版本号未同步 6.3.6');
 ok(/@media \(orientation: landscape\)/.test(fsx), 'v6.css 缺横屏布局层');
 ok(/@media \(orientation: portrait\)/.test(fsx), 'v6.css 缺竖屏回退层');
+ok(/TABLET-BEGIN[\s\S]*?@media \(min-width: 900px\) and \(orientation: landscape\)[\s\S]*?@media \(min-width: 720px\) and \(orientation: portrait\)[\s\S]*?TABLET-END/.test(fsx),
+   'v6.css 缺平板横竖屏适配层');
 ok(/\.b-stage\s*\{[^}]*position:\s*absolute;\s*inset:\s*0/.test(fsx), '战斗舞台未改成铺满整屏的背景层');
 /* P2-10：断言区间用显式区块标记锚定，不再依赖注释字符串位置 */
 const LB = 'V611-LAYER-BEGIN', LE = 'V611-LAYER-END', TB = 'V611-TIGHT-BEGIN', TE = 'V611-TIGHT-END';

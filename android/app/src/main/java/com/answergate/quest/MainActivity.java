@@ -101,10 +101,21 @@ public class MainActivity extends Activity {
         if (hasFocus) hideSystemUi();
     }
 
+    /** 平板模式：手机锁横屏（v6 横屏游戏化），平板（smallestScreenWidth ≥ 600dp）允许横竖屏自由旋转 */
+    private void applyOrientation() {
+        try {
+            boolean tablet = getResources().getConfiguration().smallestScreenWidthDp >= 600;
+            setRequestedOrientation(tablet
+                    ? android.content.pm.ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+                    : android.content.pm.ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE);
+        } catch (Throwable ignored) {}
+    }
+
     @SuppressLint("SetJavaScriptEnabled")
     @Override
     protected void onCreate(Bundle saved) {
         super.onCreate(saved);
+        applyOrientation();
 
         if (Build.VERSION.SDK_INT >= 21) {
             getWindow().setStatusBarColor(Color.TRANSPARENT);
@@ -512,7 +523,7 @@ public class MainActivity extends Activity {
             int[] loc = new int[2];
             web.getLocationOnScreen(loc);
             android.util.DisplayMetrics dm = getResources().getDisplayMetrics();
-            return "{\"version\":\"6.3.5\",\"android\":\"" + Build.VERSION.RELEASE + "\""
+            return "{\"version\":\"6.3.6\",\"android\":\"" + Build.VERSION.RELEASE + "\""
                     + ",\"offsetX\":" + loc[0] + ",\"offsetY\":" + loc[1]
                     + ",\"density\":" + dm.density + ",\"wpx\":" + dm.widthPixels + ",\"hpx\":" + dm.heightPixels + "}";
         }

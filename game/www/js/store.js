@@ -37,7 +37,8 @@
     badges: {},
     mistakes: {},
     records: [],
-    types: {}                     // 题型维度分项：{ cn_poem: {n: 0, r: 0} }
+    types: {},                    // 题型维度分项：{ cn_poem: {n: 0, r: 0} }
+    seen: {}                      // 跨关/跨局出题记忆：{ 'general:1': [题id, ...] }，环形窗口轮转
   };
 
   var ROOT_DEFAULT = {
@@ -432,6 +433,34 @@
     removeRecord: function (i) { var d = D(); d.records.splice(i, 1); save(); },
     clearRecords: function () { var d = D(); d.records = []; save(); },
     typeStats: function () { return D().types; },
+
+    /* ---------------- 跨关/跨局出题记忆（防重复出题） ----------------
+       每个档案按「学科:年级」保留最近 360 道题 id；超过窗口自动轮转，题库耗尽也不卡关。 */
+    seenIds: function (subj, grade) {
+      var s = (D().seen || {})[subj + ':' + grade];
+      return Array.isArray(s) ? s.slice() : [];
+    },
+    markSeen: function (subj, grade, ids) {
+      if (!ids || !ids.length) return;
+      var d = D(), k = subj + ':' + grade;
+      if (!d.seen) d.seen = {};
+      var arr = Array.isArray(d.seen[k]) ? d.seen[k].slice() : [];
+      var has = {}, i;
+      for (i = 0; i < arr.length; i++) has[arr[i]] = 1;
+      for (i = 0; i < ids.length; i++) {
+        if (!has[ids[i]]) { has[ids[i]] = 1; arr.push(ids[i]); }
+      }
+      if (arr.length > 360) arr = arr.slice(arr.length - 360);
+      d.seen[k] = arr;
+      save();
+    },
+    clearSeen: function (subj, grade) {
+      var d = D();
+      if (!d.seen) return;
+      if (subj) delete d.seen[subj + ':' + (grade || 1)];
+      else d.seen = {};
+      save();
+    },
 
     /* ---------------- 自定义题库导入（P2） ---------------- */
     customBank: function () { return load().custom.slice(); },

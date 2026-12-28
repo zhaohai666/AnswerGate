@@ -27,7 +27,7 @@
       key: 'math', name: '数学之门', ico: '🧮', color: '#2FC98A', desc: '常规计算 + 趣味数学',
       mods: [{ k: 'calc', n: '常规计算', ico: '➗' }, { k: 'fun', n: '趣味数学', ico: '🧩' }]
     },
-    general: { key: 'general', name: '综合之门', ico: '🔭', color: '#FF9F2E', desc: '常识 · 科学 · 历史 · 安全 · 文化', mods: [null] }
+    general: { key: 'general', name: '综合之门', ico: '🔭', color: '#FF9F2E', desc: '常识 · 科学 · 历史 · 安全 · 文化 · 汉字识字', mods: [null] }
   };
   var ORDER = ['chinese', 'math', 'english', 'general'];
 
@@ -71,15 +71,15 @@
     ],
     general: [
       { n: '生活常识', ico: '🏠', bias: ['gn_life'] },
+      { n: '汉语字典', ico: '📖', bias: ['gn_hanzi'] },
+      { n: '偏旁部首', ico: '🧱', bias: ['gn_radical'] },
+      { n: '组词识字', ico: '🔤', bias: ['gn_word', 'gn_hanzi'] },
       { n: '动植物', ico: '🦋', bias: ['gn_sci'] },
-      { n: '天气四季', ico: '🌦️', bias: ['gn_life', 'gn_sci'] },
-      { n: '天空大地', ico: '🌏', bias: ['gn_sci'] },
       { n: '安全出行', ico: '🚦', bias: ['gn_safe'] },
       { n: '自保本领', ico: '🛡️', bias: ['gn_safe'] },
       { n: '历史小知识', ico: '🏛️', bias: ['gn_history'] },
-      { n: '传统节日', ico: '🏮', bias: ['gn_cult'] },
-      { n: '二十四节气', ico: '🌾', bias: ['gn_cult', 'gn_life'] },
-      { n: '智慧殿堂', ico: '🔭', bias: ['gn_sci', 'gn_cult', 'gn_history', 'gn_safe'] }
+      { n: '传统文化', ico: '🏮', bias: ['gn_cult'] },
+      { n: '智慧殿堂', ico: '🔭', bias: ['gn_hanzi', 'gn_radical', 'gn_word', 'gn_sci', 'gn_cult', 'gn_history', 'gn_life', 'gn_safe'] }
     ]
   };
 
@@ -181,33 +181,52 @@
       })[ty] || 'choice';
     },
 
-    /** 组一关/一局的题（list 里带 __mode/__lv 便于错题本记录来源） */
+    /** 组一关/一局的题（list 里带 __mode/__lv 便于错题本记录来源）
+        去重三层：本局 used → 历史 seen（跨关/跨局）→ 轮转兜底，保证连续闯关不撞题且不卡关 */
     questions: function (cfg) {
       var subj = cfg.subj, mod = cfg.mod, grade = cfg.grade, n = cfg.count;
       var d = cfg.difficulty || Store.difficulty(subj, mod);
       var pool = cfg.pool && cfg.pool.length ? cfg.pool.slice() : CONTENT.tyPool(subj, mod, grade, cfg);
       if (!pool.length) return [];        /* 该年级/设备下无可用题型：由上层提示，不跨科目凑题 */
       var used = cfg.used || {}, out = [], guard = 0;
+      var track = !cfg.noHistory && subj !== 'math' && subj !== 'custom';
+      var hist = track && Store.seenIds ? Store.seenIds(subj, grade) : [];
 
-      while (out.length < n && guard++ < n * 40) {
-        var ty, q = null;
-        if (subj === 'math' && mod === 'calc') ty = 'calc';
-        else ty = biasPick(pool, cfg.bias, guard);
-        try {
-          if (ty === 'custom') q = customPick(grade, used);
-          else if (ty === 'calc') q = CALCGEN.one(grade, cfg.calc || Store.calcCfg());
-          else if (subj === 'math') q = FUNMATH.oneType(ty, grade, d);
-          else q = QGEN.one(ty, grade, d, used);
-        } catch (e) { q = null; }
-        if (!q) continue;
-        if (q.g > grade) continue;                        // 绝不超纲
-        if (used[q.id] && Object.keys(used).length < n * 6) continue;   // 会话内优先不重复
-        used[q.id] = 1;
-        q.__mode = cfg.mode || 'quest';
-        q.__lv = cfg.level || 0;
-        q.__d = d;
-        out.push(q);
+      function oneRound(exclude, guardLimit) {
+        var g = 0;
+        while (out.length < n && g++ < guardLimit) {
+          var ty = (subj === 'math' && mod === 'calc') ? 'calc' : biasPick(pool, cfg.bias, guard + g);
+          var q = null;
+          try {
+            if (ty === 'custom') q = customPick(grade, used);
+            else if (ty === 'calc') q = CALCGEN.one(grade, cfg.calc || Store.calcCfg());
+            else if (subj === 'math') q = FUNMATH.oneType(ty, grade, d);
+            else q = QGEN.one(ty, grade, d, exclude, true);
+          } catch (e) { q = null; }
+          if (!q || q.g > grade) continue;                  // 绝不超纲
+          if (q.id && exclude[q.id]) continue;              // 本局 + 历史严格不重复
+          if (q.id) { exclude[q.id] = 1; used[q.id] = 1; }
+          q.__mode = cfg.mode || 'quest';
+          q.__lv = cfg.level || 0;
+          q.__d = d;
+          out.push(q);
+        }
+        guard += g;
       }
+
+      /* 第 1 轮：同时避开本局已出 + 跨关/跨局历史上已出 */
+      var exclude = {};
+      for (var i = 0; i < hist.length; i++) exclude[hist[i]] = 1;
+      Object.keys(used).forEach(function (k) { exclude[k] = 1; });
+      oneRound(exclude, n * 60);
+
+      /* 第 2 轮：历史窗口用尽 → 轮转复用，但仍保证本局不重复 */
+      if (out.length < n && hist.length) {
+        var ex2 = {};
+        Object.keys(used).forEach(function (k) { ex2[k] = 1; });
+        oneRound(ex2, n * 40);
+      }
+
       /* 兜底：素材实在不够时允许重复，保证孩子不会卡关 */
       while (out.length < n && pool.length) {
         var t2 = pool[0] === 'calc' ? 'calc' : pool[0];
@@ -215,6 +234,9 @@
         if (!q2) break;
         q2.__mode = cfg.mode || 'quest'; q2.__lv = cfg.level || 0; q2.__d = d;
         out.push(q2);
+      }
+      if (track && Store.markSeen && out.length) {
+        Store.markSeen(subj, grade, out.map(function (q) { return q.id; }).filter(Boolean));
       }
       return out;
     },

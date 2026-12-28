@@ -44,12 +44,15 @@
     en_write_spell: { n: '字母拼写', subj: 'english', skill: 'W' },
     en_write_trans: { n: '单词英译汉·汉译英', subj: 'english', skill: 'W' },
     en_write_order: { n: '连词成句', subj: 'english', skill: 'W' },
-    /* 综合（5 类） */
+    /* 综合（5 类常识 + 3 类汉字识字，参考「汉语字典 / 偏旁部首 / 启蒙字卡」） */
     gn_life:        { n: '生活常识', subj: 'general', skill: 'R' },
     gn_sci:         { n: '科学知识', subj: 'general', skill: 'R' },
     gn_history:     { n: '历史小知识', subj: 'general', skill: 'R' },
     gn_safe:        { n: '安全知识', subj: 'general', skill: 'R' },
-    gn_cult:        { n: '传统文化', subj: 'general', skill: 'R' }
+    gn_cult:        { n: '传统文化', subj: 'general', skill: 'R' },
+    gn_hanzi:       { n: '汉语字典·看字拼拼音', subj: 'general', skill: 'R' },
+    gn_radical:     { n: '偏旁部首·汉字结构', subj: 'general', skill: 'R' },
+    gn_word:        { n: '组词识字·字卡例句', subj: 'general', skill: 'R' }
   };
 
   var TAIL = {
@@ -493,6 +496,165 @@
       hint: '想一想平时见到过的现象。' });
   }
 
+  /* ================= 汉字启蒙字卡派生（综合之门识字系列） =================
+     字卡行：[字, 拼音, 部首, 结构, 笔画, 词1, 词2, 词3, 词4, 例句, 年级, 图标]
+     id 由「题型-模式-汉字」构成，保证同一字卡不同知识点互不撞车。 */
+  function hzCards(grade) {
+    var all = (global.BANK_HANZI && global.BANK_HANZI.cards) || [];
+    return all.filter(function (c) { return c[10] <= grade; });
+  }
+  function hzUniq(arr) {
+    var out = [], seen = {};
+    for (var i = 0; i < arr.length; i++) {
+      var v = arr[i];
+      if (v && !seen[v]) { seen[v] = 1; out.push(v); }
+    }
+    return out;
+  }
+  function hzOpts(right, pool) {
+    var d = distract(hzUniq(pool), right, 3);
+    if (d.length < 3) return null;
+    return shuf([right].concat(d));
+  }
+  function hzStrokeOpts(n) {
+    var near = [], i;
+    for (i = Math.max(1, n - 3); i <= Math.min(16, n + 3); i++) if (i !== n) near.push(i);
+    var far = [1, 2, 4, 6, 8, 10, 12, 14, 16].filter(function (x) { return x !== n && near.indexOf(x) < 0; });
+    var d = distract(shuf(near).concat(shuf(far)), n, 3);
+    if (d.length < 3) return null;
+    return shuf([String(n)].concat(d));
+  }
+  function hzPool(cs, idx, t, d, sameIdx) {
+    if (d >= 2) {
+      var similar = cs.filter(function (c) { return c[0] !== t[0] && c[sameIdx] === t[sameIdx]; })
+                      .map(function (c) { return c[idx]; });
+      if (distract(hzUniq(similar), t[idx], 3).length >= 3) return similar;
+    }
+    return cs.map(function (c) { return c[idx]; });
+  }
+  function hzMake(ty, mode, t, stem, opts, right, why, hint, aud, d, idKey) {
+    if (!opts || opts.length !== 4 || new Set(opts.map(String)).size !== 4) return null;
+    if (opts.map(String).indexOf(String(right)) < 0) return null;
+    return mk({ id: ty + '-' + mode + '-' + (idKey || t[0]), subj: 'general', ty: ty, skill: 'R',
+      g: t[10], d: d || 1, k: 'c', stem: stem, opts: opts.map(String), ans: opts.map(String).indexOf(String(right)),
+      aud: aud || '', al: aud ? 'zh' : '', why: why, hint: hint, kp: TYPES[ty].n });
+  }
+
+  /* 汉语字典 · 看字拼拼音 / 看拼音选字 / 看图识字 / 数笔画
+     注意：同音字用组词挖空限定语境，看图题只用图标唯一的字，保证每题唯一正解。 */
+  function gnHanzi(grade, d) {
+    var cs = hzCards(grade); if (cs.length < 4) return null;
+    var t = pick(cs);
+    var pics = cs.filter(function (c) {
+      return !!c[11] && cs.filter(function (x) { return x[11] === c[11]; }).length === 1;
+    });
+    var modes = ['py', 'char', 'stroke'];
+    if (pics.length >= 4) modes.push('pic');
+    var mode = pick(modes);
+    if (mode === 'py') {
+      var o1 = hzOpts(t[1], cs.map(function (c) { return c[1]; }));
+      return hzMake('gn_hanzi', mode, t, '查字典：「' + t[0] + '」字读什么？', o1, t[1],
+        '「' + t[0] + '」读 ' + t[1] + '，可以组词「' + t[5] + '」。', '看清声母和声调再选。', t[0], d);
+    }
+    if (mode === 'char') {
+      var ws = t.slice(5, 9).filter(function (w) {
+        return w.indexOf(t[0]) >= 0 && w.indexOf(t[0]) === w.lastIndexOf(t[0]);
+      });
+      if (!ws.length) return null;
+      var w = pick(ws);
+      var blank = w.replace(t[0], '（　）');
+      var pool = cs.filter(function (c) { return c[1] !== t[1]; }).map(function (c) { return c[0]; });
+      var o2 = hzOpts(t[0], pool);
+      return hzMake('gn_hanzi', mode, t, '看拼音写汉字：' + t[1] + '，『' + blank + '』里是哪个字？', o2, t[0],
+        t[1] + ' 对应「' + t[0] + '」，组词「' + w + '」。', '先拼读，再看括号前后的字。', t[1], d);
+    }
+    if (mode === 'stroke') {
+      var o3 = hzStrokeOpts(t[4]);
+      return hzMake('gn_hanzi', mode, t, '「' + t[0] + '」字一共有几画？', o3, t[4],
+        '「' + t[0] + '」共 ' + t[4] + ' 画，部首是「' + t[2] + '」。', '按笔顺一笔一画数一数。', null, d);
+    }
+    t = pick(pics);
+    var o4 = hzOpts(t[0], pics.map(function (c) { return c[0]; }));
+    return hzMake('gn_hanzi', mode, t, t[11] + ' 这张图对应哪个汉字？', o4, t[0],
+      t[11] + ' 对应「' + t[0] + '」（' + t[1] + '），组词「' + t[5] + '」。', '看图想一想它像什么。', null, d);
+  }
+
+  /* 偏旁部首 · 选部首 / 汉字结构 / 同偏旁 / 同结构 */
+  function gnRadical(grade, d) {
+    var cs = hzCards(grade); if (cs.length < 4) return null;
+    var t = pick(cs);
+    var STRUCTS = ['单一', '左右', '上下', '半包围', '全包围'];
+    var mode = pick(['radical', 'struct', 'same_rad', 'same_struct']);
+    if (mode === 'radical') {
+      var o1 = hzOpts(t[2], hzPool(cs, 2, t, d, 2));
+      return hzMake('gn_radical', mode, t, '「' + t[0] + '」字的部首是什么？', o1, t[2],
+        '「' + t[0] + '」读 ' + t[1] + '，部首是「' + t[2] + '」，结构为' + t[3] + '。', '想想这个字在字典里归哪一旁。', null, d);
+    }
+    if (mode === 'struct') {
+      var o2 = hzOpts(t[3], STRUCTS);
+      return hzMake('gn_radical', mode, t, '「' + t[0] + '」字属于什么结构？', o2, t[3],
+        '「' + t[0] + '」是' + t[3] + '结构，部首是「' + t[2] + '」。', '看部件是并排、上下还是包起来。', null, d);
+    }
+    if (mode === 'same_rad') {
+      var mates = cs.filter(function (c) { return c[0] !== t[0] && c[2] === t[2] && c[2] !== '一'; });
+      if (mates.length < 1) return hzMake('gn_radical', 'radical', t, '「' + t[0] + '」字的部首是什么？',
+        hzOpts(t[2], cs.map(function (c) { return c[2]; })), t[2],
+        '「' + t[0] + '」的部首是「' + t[2] + '」。', '想想这个字在字典里归哪一旁。', null, d);
+      var m1 = pick(mates);
+      var o3 = hzOpts(m1[0], cs.filter(function (c) { return c[2] !== t[2]; }).map(function (c) { return c[0]; }));
+      return hzMake('gn_radical', mode, m1, '下面哪个字和「' + t[0] + '」的部首相同？', o3, m1[0],
+        '「' + t[0] + '」和「' + m1[0] + '」的部首都是「' + t[2] + '」。', '先找共同偏旁，再比一比。', null, d, t[0]);
+    }
+    var smates = cs.filter(function (c) { return c[0] !== t[0] && c[3] === t[3]; });
+    if (smates.length < 1) return hzMake('gn_radical', 'struct', t, '「' + t[0] + '」字属于什么结构？',
+      hzOpts(t[3], STRUCTS), t[3], '「' + t[0] + '」是' + t[3] + '结构。', '看部件是怎么摆的。', null, d);
+    var m2 = pick(smates);
+    var o4 = hzOpts(m2[0], cs.filter(function (c) { return c[3] !== t[3]; }).map(function (c) { return c[0]; }));
+    return hzMake('gn_radical', mode, m2, '下面哪个字和「' + t[0] + '」的结构相同？', o4, m2[0],
+      '「' + t[0] + '」和「' + m2[0] + '」都是' + t[3] + '结构。', '看看两个字部件是怎么摆的。', null, d, t[0]);
+  }
+
+  /* 组词识字 · 选组词 / 例句选词填空 / 拆字组字 */
+  var HZ_BUILD = [
+    ['明', '日', '月', 'míng'], ['男', '田', '力', 'nán'], ['好', '女', '子', 'hǎo'], ['尖', '小', '大', 'jiān'],
+    ['从', '人', '人', 'cóng'], ['林', '木', '木', 'lín'], ['森', '木', '木', 'sēn'], ['晶', '日', '日', 'jīng']
+  ];
+  function gnWord(grade, d) {
+    var cs = hzCards(grade); if (cs.length < 4) return null;
+    var t = pick(cs);
+    var allWords = hzUniq([].concat.apply([], cs.map(function (c) { return c.slice(5, 9); })));
+    var mode = pick(['word', 'sent', 'word', 'build']);
+    if (mode === 'build') {
+      var chars = {};
+      cs.forEach(function (c) { chars[c[0]] = 1; });
+      var avail = HZ_BUILD.filter(function (b) { return chars[b[0]] && chars[b[1]] && chars[b[2]]; });
+      if (!avail.length) mode = 'word';
+      else {
+        var b = pick(avail);
+        var o0 = hzOpts(b[0], cs.map(function (c) { return c[0]; }));
+        if (o0) return hzMake('gn_word', 'build', { 0: b[0], 10: grade },
+          '「' + b[1] + '」和「' + b[2] + '」合起来是哪个字？', o0, b[0],
+          b[1] + ' + ' + b[2] + ' = 「' + b[0] + '」，读 ' + b[3] + '。',
+          '把两个部件拼在一起读一读。', null, d);
+      }
+    }
+    if (mode === 'sent') {
+      var w = pick(t.slice(5, 9));
+      if (t[9].indexOf(w) >= 0) {
+        var blank = t[9].replace(w, '（　）');
+        var others = allWords.filter(function (x) { return x.indexOf(t[0]) < 0; });
+        var o2 = hzOpts(w, others);
+        if (o2) return hzMake('gn_word', 'sent', t, '选词填空（用「' + t[0] + '」组词）：' + blank, o2, w,
+          '完整句子是：' + t[9], '用「' + t[0] + '」组成的词填进句子读一读。', null, d, t[0] + w);
+      }
+    }
+    var right = pick(t.slice(5, 9));
+    var pool = d >= 2 ? allWords.filter(function (x) { return x.indexOf(t[0]) < 0 && x.length === right.length; }) : allWords;
+    var o1 = hzOpts(right, pool.filter(function (x) { return x.indexOf(t[0]) < 0; }));
+    return hzMake('gn_word', 'word', t, '下面哪个词语用到了「' + t[0] + '」字？', o1, right,
+      '「' + t[0] + '」（' + t[1] + '）可以组成「' + right + '」，例句：' + t[9], '看看每个词里有没有这个字。', null, d);
+  }
+
   /* ================= 统一入口 ================= */
 
   var BUILD = {
@@ -510,12 +672,14 @@
     gn_sci: function (g, d) { return gnMake(g, d, 'gn_sci'); },
     gn_history: function (g, d) { return gnMake(g, d, 'gn_history'); },
     gn_safe: function (g, d) { return gnMake(g, d, 'gn_safe'); },
-    gn_cult: function (g, d) { return gnMake(g, d, 'gn_cult'); }
+    gn_cult: function (g, d) { return gnMake(g, d, 'gn_cult'); },
+    gn_hanzi: gnHanzi, gn_radical: gnRadical, gn_word: gnWord
   };
 
   /* 某题型在该年级是否有足够素材（用于关卡编排与专项练习列表） */
   function rowCount(ty, grade) {
     if (!TYPES[ty]) return 0;
+    if (ty === 'gn_hanzi' || ty === 'gn_radical' || ty === 'gn_word') return hzCards(grade).length * 3;
     if (ty.indexOf('gn_') === 0) return (BANK_GN[GNKEY[ty]] || []).filter(function (r) { return r[3] <= grade; }).length;
     if (ty === 'cn_py_base') return PY_SM.length;     /* 固定素材池，任何年级都可用 */
     if (ty === 'cn_pinyin' || ty === 'cn_write' || ty === 'cn_char') return cnChars(grade).length;
@@ -570,8 +734,9 @@
       Object.keys(TYPES).forEach(function (ty) { if (TYPES[ty].subj === subj) out.push({ ty: ty, n: TYPES[ty].n, skill: TYPES[ty].skill }); });
       return out;
     },
-    /** 出 1 题；used 里出现过的题面会尽量避开（会话内不重复） */
-    one: function (ty, grade, d, used) {
+    /** 出 1 题；used 里出现过的题面会尽量避开（会话内不重复）
+        readonly=true 时只把 used 当排除表，不改写入（供上层统一维护跨关去重集合） */
+    one: function (ty, grade, d, used, readonly) {
       var f = BUILD[ty];
       if (!f) return null;
       for (var k = 0; k < 14; k++) {
@@ -581,7 +746,7 @@
         if (q.g > grade) continue;                          // 双保险：绝不超纲
         if (used && used[q.id]) continue;
         if (q.k === 'c' && (!q.opts || q.opts.length < 2 || q.ans < 0)) continue;
-        if (used) used[q.id] = 1;
+        if (used && !readonly) used[q.id] = 1;
         return q;
       }
       try { return f(grade, d); } catch (e) { return null; }
