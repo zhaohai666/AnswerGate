@@ -82,7 +82,7 @@
     try { old = JSON.parse(raw); } catch (e) { return null; }
     if (!old || !old.progress) return null;
     var pid = 'p1';
-    var d = newProfile();
+    var d = newProfile(null, 1);
     SUBJ.forEach(function (s) { d.progress[s] = old.progress[s] || {}; });
     d.wallet = old.wallet || d.wallet;
     d.badges = old.badges || {};
@@ -92,7 +92,7 @@
     if (old.stats) ['right', 'wrong', 'bestCombo', 'clears', 'perfect', 'plays', 'days'].forEach(function (k) {
       if (typeof old.stats[k] === 'number') d.stats[k] = old.stats[k];
     });
-    return { pid: pid, prof: { id: pid, name: '闯关者', avatar: '🦊', grade: 3, created: Date.now() }, data: d, from: old };
+    return { pid: pid, prof: { id: pid, name: '闯关者', avatar: '🦊', grade: 1, created: Date.now() }, data: d, from: old };
   }
 
   function br() { return global.GateBridge || null; }
@@ -118,13 +118,13 @@
         data.cur = m.pid;
         data.migratedFrom = 'v4';
       } else {
-        data.profiles.p1 = { id: 'p1', name: '闯关者', avatar: '🦊', grade: 3, created: Date.now() };
-        data.data.p1 = newProfile();
+        data.profiles.p1 = { id: 'p1', name: '闯关者', avatar: '🦊', grade: 1, created: Date.now() };
+        data.data.p1 = newProfile('闯关者', 1, '🦊');
         data.cur = 'p1';
       }
     }
     if (!data.cur || !data.profiles[data.cur]) data.cur = Object.keys(data.profiles)[0];
-    if (!data.data[data.cur]) data.data[data.cur] = newProfile();
+    if (!data.data[data.cur]) data.data[data.cur] = newProfile(null, (data.profiles[data.cur] || {}).grade);
     /* 每个档案的数据都按骨架补全（老档升级后缺字段也不会崩） */
     Object.keys(data.data).forEach(function (pid) {
       data.data[pid] = merge(PROFILE_DEFAULT, data.data[pid]);
@@ -226,7 +226,7 @@
   /** 当前档案的数据区 */
   function D() {
     var d = load();
-    if (!d.data[d.cur]) d.data[d.cur] = newProfile();
+    if (!d.data[d.cur]) d.data[d.cur] = newProfile(null, (d.profiles[d.cur] || {}).grade);
     return d.data[d.cur];
   }
 
@@ -241,17 +241,17 @@
     profiles: function () { var d = load(); return Object.keys(d.profiles).map(function (k) { return d.profiles[k]; }); },
     profile: function () { var d = load(); return d.profiles[d.cur] || null; },
     profileId: function () { return load().cur; },
-    grade: function () { var p = this.profile(); return p ? (p.grade | 0 || 3) : 3; },
-    switchProfile: function (id) { var d = load(); if (d.profiles[id]) { d.cur = id; if (!d.data[id]) d.data[id] = newProfile(); save(); return true; } return false; },
+    grade: function () { var p = this.profile(); return p ? (p.grade | 0 || 1) : 1; },
+    switchProfile: function (id) { var d = load(); if (d.profiles[id]) { d.cur = id; if (!d.data[id]) d.data[id] = newProfile(null, d.profiles[id].grade); save(); return true; } return false; },
     addProfile: function (name, grade, avatar) {
       var d = load();
       if (Object.keys(d.profiles).length >= 8) return null;
       var id = 'p' + (Date.now() % 100000) + Math.floor(Math.random() * 90 + 10);
       d.profiles[id] = {
-        id: id, name: String(name || '新同学').slice(0, 8), grade: Math.max(1, Math.min(6, grade | 0 || 3)),
+        id: id, name: String(name || '新同学').slice(0, 8), grade: Math.max(1, Math.min(6, grade | 0 || 1)),
         avatar: avatar || AVATARS[Object.keys(d.profiles).length % AVATARS.length], created: Date.now()
       };
-      d.data[id] = newProfile();
+      d.data[id] = newProfile(name, d.profiles[id].grade, avatar);
       d.cur = id;
       save();
       return d.profiles[id];

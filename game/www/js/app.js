@@ -38,7 +38,7 @@
 
   /* ---------------- 首页 ---------------- */
   function home() {
-    var p = Store.profile() || { name: '闯关者', grade: 3, avatar: '🦊' };
+    var p = Store.profile() || { name: '闯关者', grade: 1, avatar: '🦊' };
     var chips = document.getElementById('hChips');
     if (chips) chips.innerHTML =
       '<span class="h-chip">🪙 ' + Store.coins() + '</span>' +

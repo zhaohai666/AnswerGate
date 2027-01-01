@@ -72,7 +72,7 @@
       html += '<div class="m-node' + (i === Store.nextLevel(cur) && unlocked ? ' now' : '') + (unlocked ? '' : ' lock') + (i === 10 ? ' boss' : '') + '" data-lv="' + i + '" style="--y:' + wave + 'px">' +
         '<div class="m-node-ico">' + (unlocked ? meta.ico : '🔒') + '</div>' +
         '<div class="m-node-b"><div class="m-node-n">' + i + '. ' + meta.n + (i === 10 ? ' · BOSS' : '') + '</div>' +
-        '<div class="m-node-s">答够 ' + CONTENT.targetOf(i) + ' 题通关 · 5 幕场景</div></div>' +
+        '<div class="m-node-s">答够 ' + CONTENT.targetOf(i) + ' 题通关 · 6 幕场景</div></div>' +
         '<div class="m-node-stars">' + (p.stars ? new Array(p.stars + 1).join('★') : (unlocked ? '未通关' : '锁定')) + '</div>' +
         '</div>';
     }
@@ -101,7 +101,7 @@
       '<div class="ov-row"><span>目标</span><b>答够 ' + need + ' 题即通关，不设正确率门槛</b></div>' +
       '<div class="ov-row"><span>玩法</span><b>答对点亮一处进度信物；答错不扣进度、不结束，看答案继续</b></div>' +
       '<div class="ov-row"><span>难度</span><b>' + ['简单', '普通', '困难'][d - 1] + (cur === 'math' ? ' · ' + (mod() === 'fun' ? '趣味数学' : '常规计算') : '') + '</b></div>' +
-      '<div class="ov-row"><span>场景</span><b>' + ((window.Scenes && window.Scenes.names) ? window.Scenes.names().join(' → ') : '蘑菇草甸 → 池塘木桥 → 悬崖瀑布 → 冰雪洞窟 → 星之门') + '（5 幕随进度切换）</b></div>' +
+      '<div class="ov-row"><span>场景</span><b>' + ((window.Scenes && window.Scenes.names) ? window.Scenes.names().join(' → ') : '蘑菇草甸 → 池塘木桥 → 悬崖瀑布 → 冰雪洞窟 → 答题赛道 → 星之门') + '（6 幕随进度切换）</b></div>' +
       '<div class="ov-row"><span>动画</span><b>' + (function () {
         var T = (window.Battle && window.Battle.THEMES) || {}, t = (window.Battle && window.Battle.theme()) || T.plant || {};
         return (t.chip || '🌿') + ' ' + (t.n || '绿野森林') + ' · 纯场景进度演出（无角色）';

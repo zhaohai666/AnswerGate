@@ -57,7 +57,7 @@
   }
 
   function edit(id) {
-    var p = id ? Store.profiles().filter(function (x) { return x.id === id; })[0] : { name: '', grade: (Store.profile() || {}).grade || 3, avatar: Store.avatars[Store.profiles().length % Store.avatars.length] };
+    var p = id ? Store.profiles().filter(function (x) { return x.id === id; })[0] : { name: '', grade: (Store.profile() || {}).grade || 1, avatar: Store.avatars[Store.profiles().length % Store.avatars.length] };
     var ov = U.el('div', 'ov');
     ov.innerHTML = '<div class="ov-card">' +
       '<div class="ov-h">' + (id ? '✎ 编辑档案' : '＋ 添加孩子') + '</div>' +

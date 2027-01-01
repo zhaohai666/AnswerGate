@@ -7,7 +7,7 @@
    5) 完成目标答题量即通关，不设正确率门槛
    演出层（v6.4）：去掉全部打怪角色与弹道/冲刺/嘲讽动画，改为纯场景动画——
    · 题板白卡滑入 + 浅蓝知识点胶囊 + 橙色选项阶梯弹出 + 答对选中项变绿
-   · 进度驱动 5 幕场景（蘑菇草甸 → 池塘木桥 → 悬崖瀑布 → 冰雪洞窟 → 星之门）
+   · 进度驱动 6 幕场景（蘑菇草甸 → 池塘木桥 → 悬崖瀑布 → 冰雪洞窟 → 答题赛道 → 星之门）
      跨幕时播放「木板过场」：细绳拉出 → 木板逐块铺设 → 镜头横移 → 新场景入场
    · 结算：聚光圆环里的答案之门 + 三星依次砸落 → 蓝紫奖励卡 → 过桥铺板进入下一关
    全部定时器走 later()/fxLater()，退出/重开对局即作废，不留残留回调。 */
@@ -101,6 +101,7 @@
       '  <div class="b-sc-far" id="bScFar"></div>' +
       '  <div class="b-sc-mid" id="bScMid"></div>' +
       '  <div class="b-sc-front" id="bScFront"></div>' +
+      '  <div class="b-actors" id="bActors"></div>' +
       '  <div class="b-sc-bloom" id="bBlooms"></div>' +
       '  <div class="b-sc-weather" id="bScWeather"></div>' +
       '</div>' +
@@ -124,7 +125,7 @@
     el.who = $('bWho'); el.coins = $('bCoins'); el.fx = $('bFx');
     el.flash = $('bFlash');
     el.far = $('bScFar'); el.mid = $('bScMid'); el.front = $('bScFront'); el.weather = $('bScWeather');
-    el.blooms = $('bBlooms');
+    el.blooms = $('bBlooms'); el.actors = $('bActors');
     el.q = $('bQ');
     el.tag = $('bTag'); el.stem = $('bStem'); el.tools = $('bTools'); el.body = $('bBody'); el.judge = $('bJudge');
     U.on(el.quit, 'click', function () { Sound.sfx('tap'); leave(); });
@@ -136,7 +137,7 @@
     S = null; LOCK = false; sysFail = 0;
     mount();
     root.classList.remove('b-clear');
-    var prof = Store.profile() || { name: '闯关者', grade: 3, avatar: '🦊' };
+    var prof = Store.profile() || { name: '闯关者', grade: 1, avatar: '🦊' };
     var grade = cfg.grade || prof.grade;
     var mode = cfg.mode || 'quest';
     var level = cfg.level || 0;
@@ -191,6 +192,78 @@
     if (el.orb) el.orb.style.left = pct + '%';
     if (el.coins) el.coins.textContent = String(Store.coins());
     if (el.who) el.who.setAttribute('aria-label', '金币 ' + Store.coins());
+    actorsUpdate();
+  }
+
+  /* ---------------- 角色层：小勇士 / 果冻小怪 / 答题赛车（原创透明贴图） ----------------
+     参考视频动效：答对 → 主角向右冲刺前进（--ax 随答题进度推进），
+     小怪被撞得摇晃，一段打完倒地换下一个；赛道幕换成赛车，答对超车。 */
+  var ACTOR_PRELOADED = false;
+  function preloadActors() {
+    if (ACTOR_PRELOADED) return;
+    ACTOR_PRELOADED = true;
+    ['img/hero.png', 'img/foe.png', 'img/racecar.png'].forEach(function (src) {
+      try { var im = new Image(); im.src = src; } catch (e) {}
+    });
+  }
+  function ensureActors() {
+    if (!el.stage) return null;
+    if (!el.actors) {
+      el.actors = U.el('div', 'b-actors');
+      el.stage.insertBefore(el.actors, el.blooms || null);
+    }
+    return el.actors;
+  }
+  function paintActors(key) {
+    var box = ensureActors();
+    if (!box) return;
+    preloadActors();
+    var race = key === 'race';
+    box.classList.toggle('as-race', race);
+    box.innerHTML = race ?
+      '<div class="b-actor b-car-me"><img src="img/racecar.png" alt=""></div>' +
+      '<div class="b-actor b-car-rival r1"><img src="img/racecar.png" alt=""></div>' +
+      '<div class="b-actor b-car-rival r2"><img src="img/racecar.png" alt=""></div>' :
+      '<div class="b-actor b-hero"><img src="img/hero.png" alt=""></div>' +
+      '<div class="b-actor b-foe"><img src="img/foe.png" alt=""></div>';
+    actorsUpdate();
+  }
+  /** 主角/对手车随答题进度移动：答对推进，主角向右追赶，对手车被反超后落到身后 */
+  function actorsUpdate() {
+    if (!el.actors || !S) return;
+    var done = Math.min(S.target, S.i + (LOCK ? 1 : 0));
+    var pct = done / Math.max(1, S.target);
+    var me = el.actors.querySelector('.b-hero, .b-car-me');
+    if (me) me.style.setProperty('--ax', (6 + 56 * pct).toFixed(1) + '%');
+    var r1 = el.actors.querySelector('.b-car-rival.r1');
+    if (r1) r1.style.setProperty('--ax', (44 - 26 * pct).toFixed(1) + '%');
+    var r2 = el.actors.querySelector('.b-car-rival.r2');
+    if (r2) r2.style.setProperty('--ax', (68 - 30 * pct).toFixed(1) + '%');
+  }
+  /** 答对演出：主角冲刺 + 小怪挨撞；当前段打完则小怪倒地 */
+  function actorGo() {
+    var box = el.actors;
+    if (!box) return;
+    var me = box.querySelector('.b-hero, .b-car-me');
+    if (me) { me.classList.remove('run'); void me.offsetWidth; me.classList.add('run'); }
+    var foe = box.querySelector('.b-foe');
+    if (foe) { foe.classList.remove('hit'); void foe.offsetWidth; foe.classList.add('hit'); }
+    if (S && S.hp <= 0) {
+      later(function () {
+        var f = box.querySelector('.b-foe');
+        if (f) { f.classList.remove('hit'); f.classList.add('fall'); }
+      }, 380);
+    }
+  }
+  /** 下一题：被打倒的小怪复活为新对手（先移除倒地姿态再重现） */
+  function respawnFoe() {
+    var box = el.actors;
+    if (!box) return;
+    var foe = box.querySelector('.b-foe');
+    if (!foe) return;
+    foe.classList.remove('fall', 'hit');
+    foe.classList.add('born');
+    later(function () { foe.classList.remove('born'); }, 600);
   }
 
   /** 切换进度场景：只重绘纯场景层（远景 / 中景 / 前景 / 天气 / 主题天空），不触碰题面 DOM */
@@ -201,10 +274,11 @@
     var sc = list[idx], th = TH();
     S.sceneIdx = idx;
     el.stage.dataset.scene = sc.key;
-    ['sc-meadow', 'sc-pond', 'sc-cliff', 'sc-ice', 'sc-star', 'th-plant', 'th-ultra', 'th-robot'].forEach(function (c) { el.stage.classList.remove(c); });
+    ['sc-meadow', 'sc-pond', 'sc-cliff', 'sc-ice', 'sc-race', 'sc-star', 'th-plant', 'th-ultra', 'th-robot'].forEach(function (c) { el.stage.classList.remove(c); });
     el.stage.classList.add('sc-' + sc.key, 'th-' + th.key);
     el.far.innerHTML = Scenes.far(sc.key);
     el.mid.innerHTML = Scenes.mid(sc.key);
+    paintActors(sc.key);
     if (el.front) el.front.innerHTML = '';
     if (el.weather) {
       el.weather.className = 'b-sc-weather w-' + sc.weather;
@@ -652,6 +726,7 @@
       S.right++; S.combo++; S.best = Math.max(S.best, S.combo);
       if (btn) btn.classList.add('good');
       bloom(q);
+      actorGo();
       banner('right', pickYes(), q);
       Sound.sfx('right');
       if (Store.settings().shake && U.vibrate) U.vibrate(S.combo >= 3 ? [10, 24, 10] : [16]);
@@ -682,6 +757,7 @@
       S.i++;
       if (S.i >= S.target) return settle();
       if (S.hp <= 0) nextStage();
+      respawnFoe();
       render();
     }, hold);
   }
@@ -945,7 +1021,7 @@
     later(finish, 3050);
   }
 
-  /** 关卡开场演出（无角色）：雨幕 + 场景画幅横移入场 + 本关 5 幕场景预告，约 1.9s 可跳过 */
+  /** 关卡开场演出：雨幕 + 场景画幅横移入场 + 本关进度场景预告（含角色贴图层），约 1.9s 可跳过 */
   function playIntro() {
     closeIntro();
     if (!root || !S) return;
@@ -956,7 +1032,7 @@
       '<div class="b-intro-art">' + Scenes.mid(sc.key) + '</div>' +
       '<div class="b-intro-ground"></div>' +
       '<div class="b-intro-cap">第 ' + (S.level || 1) + ' 关 · ' + esc(S.mode === 'quest' ? CONTENT.levelName(S.subj, S.level) : '自由练习') + '</div>' +
-      '<div class="b-intro-sub">本关 5 幕进度场景：' + esc(Scenes.names().join(' → ')) + '</div>' +
+      '<div class="b-intro-sub">本关 ' + SCENES().length + ' 幕进度场景：' + esc(Scenes.names().join(' → ')) + '</div>' +
       '<div class="b-intro-tip">每答对一题推进一步，场景随进度切换</div>' +
       '<button class="b-intro-skip" id="bIntroSkip">跳过 ▶</button>';
     root.appendChild(d);
@@ -970,7 +1046,7 @@
   }
   function closeOverlay(o) { o.parentNode && o.parentNode.removeChild(o); }
   function overMsg(s) {
-    if (s === 3) return '太强了，五幕场景全部点亮，答案之门为你打开！';
+    if (s === 3) return '太强了，六幕场景全部点亮，答案之门为你打开！';
     if (s === 2) return '很棒！错的那几题看一眼，下次就能三星。';
     return '完成就是进步，错题本里帮你记着它们～';
   }

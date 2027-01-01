@@ -1,12 +1,12 @@
-/* battle.css —— 战斗屏与场景动画（v6.4 无角色进度场景系统）
+/* battle.css —— 战斗屏与场景动画（v6.5 进度场景 + 原创角色贴图）
    在 base / game / v5 / v6 之后加载，独占全部 .b-* 战斗样式。
-   设计对照参考视频的动效语法（只借鉴节奏与信息层级，美术全部为原创 SVG/CSS）：
+   设计对照参考视频的动效语法（只借鉴节奏与信息层级，美术全部为原创 SVG/CSS + 原创生成贴图）：
    · 题板白卡从上方滑入 + 浅蓝知识点胶囊
    · 4 个橙色圆角选项自左向右阶梯弹出，答对选中项 100ms 内变绿
    · 题板下细进度条 + 蓝色圆点信物随进度移动
-   · 进度 0%→100% 依次解锁 5 幕场景，跨幕播放「铺板过场」：细绳 → 木板逐块铺设 → 镜头横移
-   · 结算：聚光圆环中的答案之门 + 三星依次砸落 → 蓝紫奖励卡 → 过桥铺板进入下一关
-   本文件不包含任何游戏角色（主角 / 怪物 / 机甲立绘）样式。 */
+   · 小勇士/果冻小怪贴图立在场景里：答对主角冲刺前进、小怪挨撞，一段打完倒地换新对手
+   · 进度 0%→100% 依次解锁 6 幕场景（含答题赛道：答对赛车冲刺超车），跨幕播放「铺板过场」
+   · 结算：聚光圆环中的答案之门 + 三星依次砸落 → 蓝紫奖励卡 → 过桥铺板进入下一关 */
 
 /* ================= 0. 布局基座 ================= */
 #screen-battle { display: none; }
@@ -57,6 +57,18 @@
   --turf-top: #9AD6C8; --turf-mid: #5FA9A6; --soil-1: #2E3A78; --soil-line: rgba(150, 190, 255, .14); }
 .sc-star .b-sc-orb { display: none; }
 .sc-star .b-sc-mid { filter: drop-shadow(0 0 10px rgba(255, 236, 170, .35)); }
+.sc-race { --sky: linear-gradient(180deg, #5FBFE8 0%, #A6E4FF 46%, #E2F7EC 100%);
+  --turf-top: #9FE06B; --turf-mid: #6BCB78; --soil-1: #565D6E; --soil-line: rgba(255, 255, 255, .10); }
+/* 赛道地面：草缘 + 红白路缘 + 沥青 + 车道虚线 */
+.sc-race .b-sc-front::before {
+  background: repeating-linear-gradient(90deg, #E85D5D 0 16px, #FFFFFF 16px 32px);
+  border-radius: 0; height: 7%; top: 10%;
+}
+.sc-race .b-sc-front::after {
+  /* 车道中线虚线：只画在路带中部的一条横带上，避免竖屏下整面竖条纹 */
+  top: 52%; height: 7%;
+  background: repeating-linear-gradient(90deg, rgba(255, 255, 255, .5) 0 26px, transparent 26px 80px);
+}
 
 /* 场景入场微动：远/中/前景分层缓入（跨幕后重播） */
 .b-sc-far.sc-in { animation: scFarIn .6s cubic-bezier(.2, .7, .3, 1) both; }
@@ -100,6 +112,13 @@
   background: #FFE98A; box-shadow: 0 0 10px 3px rgba(255, 226, 122, .65);
   animation: wxFloat var(--t, 4s) ease-in-out var(--d, 0s) infinite;
 }
+.b-sc-weather.w-speed i {
+  bottom: 30%; width: 13%; height: 3px; border-radius: 99px;
+  background: linear-gradient(90deg, rgba(255, 255, 255, 0), rgba(255, 255, 255, .85));
+  animation: wxSpeed var(--t, 1.4s) linear var(--d, 0s) infinite;
+}
+.b-sc-weather.w-speed i:nth-child(even) { bottom: 41%; width: 9%; height: 2px; }
+@keyframes wxSpeed { 0% { transform: translateX(7vw); opacity: 0; } 18% { opacity: .9; } 100% { transform: translateX(-48vw); opacity: 0; } }
 @keyframes wxRain { 0% { transform: translate(0, 0) rotate(14deg); opacity: 0; } 12% { opacity: 1; } 100% { transform: translate(-6vw, 118vh) rotate(14deg); opacity: .2; } }
 @keyframes wxPetal { 0% { transform: translate(0, 0) rotate(0); opacity: 0; } 10% { opacity: 1; } 100% { transform: translate(-8vw, 112vh) rotate(420deg); opacity: .1; } }
 @keyframes wxMist { 0%, 100% { transform: translateX(-8%) scale(1); opacity: .25; } 50% { transform: translateX(10%) scale(1.12); opacity: .7; } }
@@ -121,6 +140,61 @@
   100% { opacity: 1; transform: translateY(0) scale(1); }
 }
 @keyframes bloomSway { 0%, 100% { transform: rotate(-3deg) scale(1); } 50% { transform: rotate(4deg) scale(1.03); } }
+
+/* ================= 1.5 角色层：小勇士 / 小怪 / 答题赛车（原创透明贴图） ================= */
+.b-actors { position: absolute; inset: 0; pointer-events: none; z-index: 3; }
+.b-actor {
+  position: absolute; bottom: 24%; left: var(--ax, 8%);
+  transform-origin: 50% 100%;
+  transition: left .55s cubic-bezier(.25, .9, .4, 1);
+}
+.b-actor img {
+  display: block; height: clamp(54px, 14vh, 94px); width: auto;
+  filter: drop-shadow(0 4px 5px rgba(0, 0, 0, .22));
+}
+.b-hero img { height: clamp(58px, 15vh, 102px); }
+.b-foe { left: 77%; }
+.b-foe img { height: clamp(48px, 12.5vh, 86px); }
+/* 答对：主角冲刺（左移由 --ax 过渡负责，这里叠加跳跃感） */
+.b-actor.run img { animation: actorDash .68s cubic-bezier(.3, 1, .4, 1); }
+@keyframes actorDash {
+  0% { transform: none; }
+  38% { transform: translate(22px, -9px) rotate(-4deg); }
+  70% { transform: translate(34px, 0) rotate(0); }
+  100% { transform: none; }
+}
+/* 小怪挨撞 / 倒地 / 新对手登场 */
+.b-actor.b-foe.hit img { animation: foeHit .52s ease; }
+@keyframes foeHit {
+  0% { transform: none; }
+  22% { transform: translate(11px, -7px) rotate(6deg); }
+  48% { transform: translate(5px, 0) rotate(-4deg); }
+  100% { transform: none; }
+}
+.b-actor.b-foe.fall img { animation: foeFall .78s ease both; }
+@keyframes foeFall { to { transform: translateY(24px) rotate(64deg); opacity: 0; } }
+.b-actor.b-foe.born img { animation: foeBorn .55s cubic-bezier(.2, 1.5, .4, 1) both; }
+@keyframes foeBorn { from { transform: translateY(-22px) scale(.4); opacity: 0; } to { transform: none; opacity: 1; } }
+/* 答错：小怪得意跳一下（不扣进度） */
+.b-stage.b-wrong .b-actor.b-foe img { animation: foeTaunt .62s ease; }
+@keyframes foeTaunt { 0%, 100% { transform: none; } 32% { transform: translateY(-8px) scale(1.06); } 64% { transform: none; } }
+/* 赛道幕：赛车贴地跑（车轮落在沥青上），对手车被逐题反超 */
+.b-actors.as-race .b-actor img { height: clamp(44px, 11vh, 78px); }
+.b-actors.as-race .b-car-me { bottom: 20%; }
+.b-actors.as-race .b-car-rival { bottom: 20%; }
+.b-actors.as-race .b-car-rival img { filter: hue-rotate(148deg) saturate(1.05) drop-shadow(0 4px 5px rgba(0, 0, 0, .22)); }
+.b-actors.as-race .b-actor.run img { animation: carDash .7s cubic-bezier(.3, 1, .4, 1); }
+@keyframes carDash {
+  0% { transform: none; }
+  30% { transform: translate(30px, 0) rotate(-1.5deg); }
+  55% { transform: translate(44px, -3px); }
+  100% { transform: none; }
+}
+/* 主题滤镜同样作用于贴图角色（跟随场景配色） */
+.b-stage.th-ultra .b-actor img { filter: hue-rotate(-16deg) saturate(1.12) brightness(.94) drop-shadow(0 4px 5px rgba(0, 0, 0, .22)); }
+.b-stage.th-ultra .b-car-rival img { filter: hue-rotate(132deg) saturate(1.1) brightness(.94) drop-shadow(0 4px 5px rgba(0, 0, 0, .22)); }
+.b-stage.th-robot .b-actor img { filter: saturate(.6) hue-rotate(168deg) brightness(.92) drop-shadow(0 4px 5px rgba(0, 0, 0, .22)); }
+.b-stage.th-robot .b-car-rival img { filter: saturate(.6) hue-rotate(316deg) brightness(.92) drop-shadow(0 4px 5px rgba(0, 0, 0, .22)); }
 
 /* 答错：场景轻晃 + 微褪色（不扣进度、不结束） */
 .b-stage.b-wrong { animation: sceneFlinch .62s ease; }
@@ -687,8 +761,7 @@
 @media (prefers-reduced-motion: reduce) {
   .b-sc-weather i, .b-sc-far.sc-in, .b-sc-mid.sc-in, .b-sc-front.sc-in, .b-bloom, .b-bloom.settle,
   .b-sc-orb, .m-ripple, .m-fall, .b-sc-beam, .b-spot-gate, .b-gate, .b-conf, .b-intro, .b-intro-art,
-  .b-intro-rain, .b-q .b-stem.q-in, .b-q .b-opt.opt-in, .b-transit-sweep {
-    animation: none !important;
-  }
+  .b-intro-rain, .b-q .b-stem.q-in, .b-q .b-opt.opt-in, .b-transit-sweep,
+  .b-actor img, .b-actor { animation: none !important; transition: none !important; }
   .b-transit.go .b-transit-curtain, .b-bridge.go .b-bridge-world, .b-bridge.go .b-bridge-far { transition: none; }
 }

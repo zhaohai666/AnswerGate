@@ -1,7 +1,8 @@
-/* tools/qa_ui5.js —— 界面与玩法回归（jsdom，无需设备；v6.4 无角色进度场景版）
+/* tools/qa_ui5.js —— 界面与玩法回归（jsdom，无需设备；v6.5 六幕场景 + 原创角色贴图版）
    覆盖：四科入口 / 10 关与目标题量 / 答对才推进 / 答错不结束 / 无倒计时 / 错题本与重做 /
         多档案隔离 / 三种模式 / 每科每模块难度 / 设置与题库导入 / 统计 / 降级链路 /
-        5 幕进度场景与跨幕铺板过场 / 三套场景主题 / 聚光答案之门结算 / 过桥与开场演出 / 无角色断言
+        6 幕进度场景（含答题赛道）与跨幕铺板过场 / 角色贴图层（小勇士冲刺 / 小怪 / 赛车超车） /
+        三套场景主题 / 聚光答案之门结算 / 过桥与开场演出 / 年级默认一年级断言
    运行：node tools/qa_ui5.js
 */
 import fs from 'fs';
@@ -298,7 +299,7 @@ click($('.g-chip[data-seg="range"][data-v="table"]')); await sleep(50);
 ok(win.Store.calcCfg().range === 'table', '数字范围未保存');
 click($('.g-tab[data-k="bank"]')); await sleep(50);
 ok(/内置题库规模/.test($('#gBody').textContent), '题库信息未展示');
-$('.g-ta').value = '3|下面哪个是浙江省的省会？|杭州|宁波|温州|金华|1|杭州是浙江省省会。\n9|坏行|a|b|c|d|1|x\n2|少字段题目|a|b';
+$('.g-ta').value = '1|下面哪个是浙江省的省会？|杭州|宁波|温州|金华|1|杭州是浙江省省会。\n9|坏行|a|b|c|d|1|x\n2|少字段题目|a|b';
 click($('#impBtn')); await sleep(900);
 ok(win.Store.customBank().length === 1, '自定义导入应只收 1 题，实际 ' + win.Store.customBank().length);
 ok(/拒收|导入 1 题/.test(($('#impMsg') || {}).textContent || $('#gBody').textContent), '导入结果未反馈：' + (($('.g-imp') || {}).textContent || '无反馈节点'));
@@ -380,7 +381,7 @@ ok(win.Store.mistakeCount() === misC + 1, '可靠识别且答错未收录错题�
 win.Battle.stop();
 
 
-/* ================= v6：横屏游戏化布局 + 存档双备份 + v6.4 无角色进度场景 ================= */
+/* ================= v6：横屏游戏化布局 + 存档双备份 + v6.5 六幕场景与角色贴图 ================= */
 const fsx = fs.readFileSync(path.join(root, 'game/www/css/v6.css'), 'utf8');
 const bcx = fs.readFileSync(path.join(root, 'game/www/css/battle.css'), 'utf8');
 const bjs = fs.readFileSync(path.join(root, 'game/www/js/battle.js'), 'utf8');
@@ -396,14 +397,14 @@ ok(/applyOrientation\(\)/.test(mainJava) && /smallestScreenWidthDp\s*>=\s*600/.t
    /SCREEN_ORIENTATION_SENSOR_LANDSCAPE/.test(mainJava) && /SCREEN_ORIENTATION_UNSPECIFIED/.test(mainJava),
    'MainActivity 未按 sw≥600dp 区分手机锁横屏/平板自由旋转');
 const vcs = +(gradle.match(/versionCode (\d+)/) || [0, 0])[1];
-ok(vcs >= 80 && /versionName '6\.4\.1'/.test(gradle), '版本号未升到 80 / 6.4.1（当前 ' + vcs + '）');
-ok(/\\"version\\":\\"6\.4\.1\\"/.test(mainJava), '原生 appInfo 版本号未同步 6.4.1');
+ok(vcs >= 81 && /versionName '6\.4\.2'/.test(gradle), '版本号未升到 81 / 6.4.2（当前 ' + vcs + '）');
+ok(/\\"version\\":\\"6\.4\.2\\"/.test(mainJava), '原生 appInfo 版本号未同步 6.4.2');
 ok(html.includes('css/v6.css') && html.includes('css/battle.css'), 'index.html 未同时引入 v6.css 与 battle.css');
 ok(html.indexOf('css/v6.css') < html.indexOf('css/battle.css'), 'battle.css 必须在 v6.css 之后加载（战斗层覆盖布局层）');
 ok(html.includes('js/mecha.js') && html.includes('js/scenes.js') && html.includes('js/battle.js'), 'index.html 缺少 mecha/scenes/battle 脚本');
 ok(html.indexOf('js/mecha.js') < html.indexOf('js/scenes.js') && html.indexOf('js/scenes.js') < html.indexOf('js/battle.js'), '脚本顺序应为 mecha.js → scenes.js → battle.js');
 /* index.html 的离线调试 appInfo 版本同步 */
-ok(/version:\s*'6\.4\.1-debug'/.test(html), 'index.html 调试 appInfo 版本未同步 6.4.1-debug');
+ok(/version:\s*'6\.4\.2-debug'/.test(html), 'index.html 调试 appInfo 版本未同步 6.4.2-debug');
 
 /* ---- v6.css：首页/地图/档案/设置/弹窗横屏布局（战斗层已迁出到 battle.css） ---- */
 ok(/@media \(orientation: landscape\)/.test(fsx), 'v6.css 缺横屏布局层');
@@ -419,10 +420,11 @@ ok(/ui\.post\(\(\) -> handleTtsInit\(status\)\)/.test(mainJava) && /private void
 /* ---- battle.css：无角色场景动画样式 ---- */
 ok(/\.b-stage\s*\{[^}]*position:\s*absolute;\s*inset:\s*0[^}]*z-index:\s*1/.test(bcx), '战斗舞台未改成铺满整屏的背景层');
 ok(/\.b-sc-sky|\.b-sc-far/.test(bcx) && /\.b-sc-mid/.test(bcx) && /\.b-sc-front/.test(bcx) && /\.b-sc-weather/.test(bcx) && /\.b-sc-bloom/.test(bcx), 'battle.css 缺场景分层样式（天空/远景/中景/前景/信物/天气）');
-['sc-meadow', 'sc-pond', 'sc-cliff', 'sc-ice', 'sc-star'].forEach(k => ok(new RegExp('\\.' + k + '\\s*\\{').test(bcx), 'battle.css 缺场景配色 .' + k));
-['w-rain', 'w-petal', 'w-mist', 'w-snow', 'w-firefly'].forEach(k => ok(new RegExp('\\.' + k + '\\s+i\\s*\\{').test(bcx), 'battle.css 缺天气粒子样式 .' + k));
+['sc-meadow', 'sc-pond', 'sc-cliff', 'sc-ice', 'sc-race', 'sc-star'].forEach(k => ok(new RegExp('\\.' + k + '\\s*\\{').test(bcx), 'battle.css 缺场景配色 .' + k));
+['w-rain', 'w-petal', 'w-mist', 'w-snow', 'w-speed', 'w-firefly'].forEach(k => ok(new RegExp('\\.' + k + '\\s+i\\s*\\{').test(bcx), 'battle.css 缺天气粒子样式 .' + k));
 ['optPopIn', 'optGood', 'optShake', 'qDropIn', 'digitIn', 'keyHit', 'ringOut', 'popUp', 'comboStamp', 'bloomPop', 'bloomSway', 'sceneFlinch',
- 'starDrop', 'cardIn', 'spotIn', 'gateGlow', 'ropeOut', 'plankDrop', 'sweepGo', 'capIn', 'introPan', 'introRain', 'orbPulse', 'mcBeam'].forEach(k =>
+ 'starDrop', 'cardIn', 'spotIn', 'gateGlow', 'ropeOut', 'plankDrop', 'sweepGo', 'capIn', 'introPan', 'introRain', 'orbPulse', 'mcBeam',
+ 'wxSpeed', 'actorDash', 'carDash', 'foeHit', 'foeFall', 'foeBorn', 'foeTaunt'].forEach(k =>
   ok(new RegExp('@keyframes\\s+' + k + '\\b').test(bcx), 'battle.css 缺关键帧 ' + k));
 ok(/\.b-q \.b-stem\.q-in\s*\{[^}]*qDropIn/.test(bcx) && /\.b-q \.b-opt\.opt-in\s*\{[^}]*animation:\s*optPopIn[^}]*calc\(var\(--i[^}]*90ms/.test(bcx), '题板滑入 / 选项 90ms 阶梯弹出未绑定');
 ok(/\.b-q \.b-opt\.good\s*\{[^}]*optGood/.test(bcx), '答对选中项未绑定变绿回弹 optGood');
@@ -445,8 +447,10 @@ ok(/\.b-over-grid\s*\{[^}]*repeat\(6,\s*1fr\)/.test(bcx), '结算奖励卡应为
 ok(/\.b-bridge\s*\{[^}]*position:\s*fixed/.test(bcx) && /\.b-bridge-plank\s*\{[^}]*plankDrop[^}]*calc\(var\(--i\) \* 95ms \+ 320ms\)/.test(bcx) && /\.b-bridge-rope\s*\{[^}]*ropeOut/.test(bcx) && /\.b-bridge\.go \.b-bridge-world\s*\{[^}]*translateX\(-20%\)/.test(bcx), '过桥演出（双绳/木板阶梯/镜头横移）样式缺失');
 ok(/@media \(orientation: landscape\) and \(max-height: 420px\)/.test(bcx) && /@media \(min-width: 900px\) and \(orientation: landscape\)/.test(bcx) && /@media \(orientation: portrait\)/.test(bcx), 'battle.css 缺矮屏 / 平板横屏 / 竖屏回退档位');
 ok(/@media \(prefers-reduced-motion: reduce\)/.test(bcx), 'battle.css 缺 prefers-reduced-motion 降级');
-/* 无角色：battle.css 不得再出现主角/怪物/机甲角色样式 */
-ok(!/\.b-hero\b|\.b-mon\b|\.b-mon-|\.b-decor\b|\.b-shot\b|\.b-trail\b|\.b-boom\b|heroLunge|monHit|monDie|monSquash|monLaugh|mcIdle|mcForm|mcTaunt|mcHit|mcBreak/.test(bcx), 'battle.css 仍残留角色/弹道/机甲动画样式');
+/* 角色贴图层：小勇士/小怪/赛车样式就位，且不得残留旧机甲/弹道/怪物样式 */
+ok(!/\.b-mon\b|\.b-mon-|\.b-decor\b|\.b-shot\b|\.b-trail\b|\.b-boom\b|heroLunge|monHit|monDie|monSquash|monLaugh|mcIdle|mcForm|mcTaunt|mcHit|mcBreak/.test(bcx), 'battle.css 仍残留旧机甲/弹道/怪物动画样式');
+ok(/\.b-actors\s*\{[^}]*z-index:\s*3/.test(bcx) && /\.b-actor\.run img\s*\{[^}]*actorDash/.test(bcx) && /\.b-actor\.b-foe\.fall img\s*\{[^}]*foeFall/.test(bcx) && /\.b-actors\.as-race/.test(bcx) && /\.b-actors\.as-race \.b-car-rival img\s*\{[^}]*hue-rotate/.test(bcx), 'battle.css 缺角色贴图层（小勇士冲刺 / 小怪倒地 / 赛车超车对手换色）');
+ok(/\.sc-race \.b-sc-front::before\s*\{[^}]*repeating-linear-gradient\(90deg,\s*#E85D5D/.test(bcx), 'battle.css 缺赛道地面（红白路缘）样式');
 /* 可读性下限（battle.css 最终生效口径） */
 ok(/\.b-q \.b-stem-txt\s*\{[^}]*font-size:\s*clamp\(24px/.test(bcx), '题干字号 <24px');
 ok(/\.b-q \.b-opt\s*\{[^}]*min-height:\s*clamp\(50px/.test(bcx) && /\.b-q \.b-opt\s*\{[^}]*font-size:\s*clamp\(20px/.test(bcx), '选项字号 <20px 或热区 <50px');
@@ -454,16 +458,16 @@ ok(/\.b-q \.b-opts\s*\{[^}]*gap:\s*10px/.test(bcx), '选项间距 <10px');
 ok(/\.b-go\s*\{[^}]*min-height:\s*46px/.test(bcx), '主按钮高度 <46px');
 ok(/\.b-q \.b-key\s*\{[^}]*min-height:\s*clamp\(46px/.test(bcx), '数字键盘键高 <46px');
 
-/* ---- scenes.js：5 幕进度场景（纯内联 SVG，无外链） ---- */
+/* ---- scenes.js：6 幕进度场景（内联 SVG + 无网络地址，角色贴图由 battle.js 挂载） ---- */
 const SCN = win.Scenes || {};
 ok(SCN.list && SCN.far && SCN.mid && SCN.bloom && SCN.gate && SCN.chest && SCN.bridgeArt && SCN.weatherDots && SCN.index, 'Scenes 模块导出不完整');
 const SCL = SCN.list ? SCN.list() : [];
-ok(SCL.length === 5 && SCL.map(s => s.key).join(',') === 'meadow,pond,cliff,ice,star', '应有 5 幕进度场景：' + SCL.map(s => s.key).join(','));
-ok(SCL.map(s => s.weather).join(',') === 'rain,petal,mist,snow,firefly', '5 幕天气应为 雨/花瓣/水雾/雪/萤火：' + SCL.map(s => s.weather).join(','));
-ok(SCN.names && SCN.names().join('→') === '蘑菇草甸→池塘木桥→悬崖瀑布→冰雪洞窟→星之门', '5 幕场景名称异常：' + (SCN.names ? SCN.names().join('→') : ''));
-const idxCases = [[0, 8, 0], [1, 8, 0], [2, 8, 1], [4, 8, 2], [6, 8, 3], [7, 8, 4], [8, 8, 4], [9, 8, 4], [0, 0, 0], [0, 5, 0], [1, 5, 1], [4, 5, 4]];
+ok(SCL.length === 6 && SCL.map(s => s.key).join(',') === 'meadow,pond,cliff,ice,race,star', '应有 6 幕进度场景：' + SCL.map(s => s.key).join(','));
+ok(SCL.map(s => s.weather).join(',') === 'rain,petal,mist,snow,speed,firefly', '6 幕天气应为 雨/花瓣/水雾/雪/速度线/萤火：' + SCL.map(s => s.weather).join(','));
+ok(SCN.names && SCN.names().join('→') === '蘑菇草甸→池塘木桥→悬崖瀑布→冰雪洞窟→答题赛道→星之门', '6 幕场景名称异常：' + (SCN.names ? SCN.names().join('→') : ''));
+const idxCases = [[0, 8, 0], [1, 8, 0], [2, 8, 1], [4, 8, 3], [6, 8, 4], [7, 8, 5], [8, 8, 5], [9, 8, 5], [0, 0, 0], [0, 5, 0], [1, 5, 1], [4, 5, 4], [5, 5, 5]];
 idxCases.forEach(c => ok(SCN.index(c[0], c[1]) === c[2], 'Scenes.index(' + c[0] + ',' + c[1] + ') 应为 ' + c[2] + '，实际 ' + SCN.index(c[0], c[1])));
-ok(win.Battle.sceneIndex(4, 8) === 2 && win.Battle.scenes().length === 5, 'Battle.scenes/sceneIndex 导出异常');
+ok(win.Battle.sceneIndex(4, 8) === 3 && win.Battle.scenes().length === 6, 'Battle.scenes/sceneIndex 导出异常');
 SCL.forEach(s => {
   const f = SCN.far(s.key), m = SCN.mid(s.key), b = SCN.bloom(s.key);
   ok(/<svg[^>]*viewBox="0 0 800 400"/.test(f) && /<svg[^>]*viewBox="0 0 800 400"/.test(m), '场景 ' + s.key + ' 远景/中景 SVG 画幅异常');
@@ -485,6 +489,7 @@ ok(/S\.skip\+\+/.test(bjs) && /S\.wrong === 0 && \(S\.skip \|\| 0\) === 0/.test(
 ok(/FEEDBACK_MS\s*=\s*\{\s*right:\s*1[3-9]\d\d,\s*wrong:\s*2[0-9]\d\d/.test(bjs), '答题对错反馈停留时长未达可读窗口（right≥1300 / wrong≥2000）');
 ok(!/monIco|monArt\(|heroArt\(|monLabel|b-shot|b-trail|b-splash|b-boom|b-prop-throw|b-mon-squad|\.taunt\b/.test(bjs), 'battle.js 仍残留角色/弹道/打怪动画逻辑');
 ok(/function bloom\(/.test(bjs) && /b-bloom bloom-/.test(bjs) && /b-combo/.test(bjs), 'battle.js 缺进度信物点亮 / 连对印章');
+ok(/function paintActors\(/.test(bjs) && /img\/hero\.png/.test(bjs) && /img\/foe\.png/.test(bjs) && /img\/racecar\.png/.test(bjs) && /function actorsUpdate\(/.test(bjs) && /function actorGo\(/.test(bjs) && /function respawnFoe\(/.test(bjs), 'battle.js 缺角色贴图层逻辑（挂载 / 随进度移动 / 答对冲刺 / 小怪轮换）');
 ok(/function playTransit\(/.test(bjs) && /function playBridge\(/.test(bjs) && /function playIntro\(/.test(bjs), 'battle.js 缺跨幕过场 / 过桥 / 开场演出');
 ok(/Scenes\.index\(S\.i, S\.target\)/.test(bjs), 'battle.js 未按答题进度切换场景');
 ok(/var h = String\(q\.hint \|\| ''\)/.test(bjs) && /if \(h\) return h;/.test(bjs), '知识点胶囊未优先使用题目自带 hint');
@@ -492,6 +497,13 @@ ok(/o\.classList\.add\('to-card'\)/.test(bjs) && /\.b-over\.to-card \.b-spot\s*\
 ok(/\.b-prog\s*\{[^}]*display:\s*block/.test(bcx) && /\.b-prog-top\s*\{[^}]*display:\s*flex/.test(bcx) && /\.b-prog-top #bCount/.test(bcx) && /\.b-prog-top #bMode/.test(bcx) && /\.b-prog \.b-bar\s*\{\s*display:\s*none/.test(bcx), '横屏 HUD 未显示题量（#bCount）与当前场景（#bMode）');
 ok(/\.h-doors\s*\{[^}]*grid-template-columns:\s*repeat\(4,\s*minmax\(0,\s*1fr\)\)/.test(fsx) && /\.door-b\s*\{[^}]*width:\s*100%[^}]*min-width:\s*0/.test(fsx) && /\.door-b b\s*\{[^}]*text-overflow:\s*ellipsis/.test(fsx), '横屏首页四门未允许收缩，第四门标题会被裁切');
 ok(/#screen-home\.on > \*\s*\{[^}]*flex-shrink:\s*0/.test(fsx), '矮屏首页子项仍会被 flex 压扁（提示条塌成细线）');
+/* 启动默认年级：所有兜底与新建档案都应为一年级（绝不默认三年级） */
+const sst = fs.readFileSync(path.join(root, 'game/www/js/store.js'), 'utf8');
+const aps = fs.readFileSync(path.join(root, 'game/www/js/app.js'), 'utf8');
+const pfs = fs.readFileSync(path.join(root, 'game/www/js/profiles.js'), 'utf8');
+ok(!/grade:\s*3/.test(sst + aps) && (sst.match(/grade:\s*1/g) || []).length >= 2 && /grade: 1/.test(aps) && /\|\| 1\)/.test(sst) && /\|\| 1,/.test(pfs), '启动默认年级应为一年级（不得默认三年级）');
+ok(/newProfile\('闯关者', 1, '🦊'\)/.test(sst) && /newProfile\(null, \(data\.profiles\[data\.cur\] \|\| \{\}\)\.grade\)/.test(sst), '新建档案未把年级传入 newProfile（口算范围会按高年级初始化）');
+
 const THEMES = win.Battle.THEMES || {};
 ok(['plant', 'ultra', 'robot'].every(k => THEMES[k]) && !THEMES.classic && Object.keys(THEMES).length === 3, '主题表应恰为三套场景主题：' + Object.keys(THEMES).join(','));
 ['plant', 'ultra', 'robot'].forEach(k => {
@@ -511,7 +523,7 @@ ok(stg && stg.dataset.scene === 'meadow' && stg.classList.contains('sc-meadow') 
 ok($('#bScFar svg.b-sc-svg') && $('#bScMid svg.b-sc-svg') && $('#bScFront') && $('#bBlooms'), '场景分层未渲染远/中/前景或信物层');
 ok($$('#bScWeather.w-rain i').length >= 10, '蘑菇草甸天气粒子（细雨）未渲染');
 ok(['#bHero', '#bHeroImg', '#bMon', '#bMonIco', '#bMonName', '#bMonTip', '#bDecor', '.b-shot', '.b-trail', '.b-boom', '.b-mon-squad', '.b-sc-decor'].every(s => !$(s)), '战斗屏仍渲染角色/怪物/弹道/旧装饰 DOM');
-ok($('#bMode').textContent.includes('绿野森林') && $('#bMode').textContent.includes('第 1/5 景') && $('#bMode').textContent.includes('蘑菇草甸'), 'HUD 未标出主题与进度场景：' + $('#bMode').textContent);
+ok($('#bMode').textContent.includes('绿野森林') && $('#bMode').textContent.includes('第 1/6 景') && $('#bMode').textContent.includes('蘑菇草甸'), 'HUD 未标出主题与进度场景：' + $('#bMode').textContent);
 ok($('#bCount') && /0 \/ 5|1 \/ 5/.test($('#bCount').textContent), 'HUD 题量计数异常：' + ($('#bCount') || {}).textContent);
 ok($('#bProgUnder #bBarUnder') && $('#bProgUnder #bProgOrb'), '题板下细进度条 / 圆形信物缺失');
 ok($('#bReadStem') && $('#bSkip') && /跳过这题/.test($('#bSkip').textContent), '工具条（读题 / 跳过这题）缺失');
@@ -527,6 +539,7 @@ click(goodBtn);
 await sleep(30);
 ok(goodBtn.classList.contains('good'), '答对选中项未变绿（.good）');
 ok($$('#bBlooms .b-bloom').length === 1 && $('#bBlooms .b-bloom.bloom-meadow svg'), '答对未点亮草地进度信物');
+ok($('#bActors .b-hero img') && ($('#bActors .b-foe img') || {}).src, '答对前角色层应渲染小勇士与小怪贴图');
 ok($('#bFx .b-ring') && /\+1/.test(($('#bFx .b-pop') || {}).textContent || ''), '答对缺光环或 +1 飘字');
 ok($$('#bFx .b-spark').length >= 6 && $$('#bFx .b-orb').length >= 2, '答对缺粒子或金币飞向 HUD');
 ok(!$('#bJudge').hidden && /right/.test($('#bJudge').className) && /答对/.test($('#bJudge').textContent), '答对判定条异常：' + $('#bJudge').textContent.slice(0, 30));
@@ -571,14 +584,14 @@ if (overFree) {
   ok($$('.b-over-card .b-over-grid > div').length === 6 && /练习完成/.test($('.b-over-title').textContent), '蓝紫奖励卡 6 格数据或标题异常');
   ok($$('.b-confetti .b-conf').length >= 10, '结算缺少彩带');
   ok(!$('#ovNext') && $('#ovAgain') && $('#ovBack'), '自由练习结算按钮异常');
-  ok(/五幕场景全部点亮|很棒|完成就是进步/.test($('.b-over-msg').textContent), '结算鼓励语异常：' + $('.b-over-msg').textContent);
+  ok(/六幕场景全部点亮|很棒|完成就是进步/.test($('.b-over-msg').textContent), '结算鼓励语异常：' + $('.b-over-msg').textContent);
 }
 /* 结算返回 → 场景信物仍在本局；点再玩一次重开 */
 click($('#ovAgain')); await waitQ();
 ok(win.Battle.state() && $$('#bBlooms .b-bloom').length === 0, '再玩一次未重置场景信物');
 win.Battle.stop();
 
-/* 闯关结算 → 下一关过桥演出（双崖/双绳/10 块木板/宝箱）→ 进入下一关开场演出（五幕预告） */
+/* 闯关结算 → 下一关过桥演出（双崖/双绳/10 块木板/宝箱）→ 进入下一关开场演出（六幕预告） */
 win.App.go('battle');
 win.Battle.open({ subj: 'chinese', mode: 'quest', level: 1, count: 1, grade: 6, difficulty: 1, pool: ['cn_syn'] });
 await waitQ();
@@ -596,7 +609,7 @@ if ($('#ovNext')) {
   ok(!$('.b-bridge'), '跳过过桥未关闭演出层');
   ok(win.Battle.state() && win.Battle.state().level === 2, '过桥后未进入下一关：' + (win.Battle.state() && win.Battle.state().level));
   ok($('.b-intro') && $('.b-intro-art svg') && $('#bIntroSkip'), '进入下一关未播开场演出');
-  ok($('.b-intro-sub') && /蘑菇草甸.*池塘木桥.*悬崖瀑布.*冰雪洞窟.*星之门/.test($('.b-intro-sub').textContent), '开场演出缺 5 幕进度场景预告：' + (($('.b-intro-sub') || {}).textContent || ''));
+  ok($('.b-intro-sub') && /蘑菇草甸.*池塘木桥.*悬崖瀑布.*冰雪洞窟.*答题赛道.*星之门/.test($('.b-intro-sub').textContent), '开场演出缺 6 幕进度场景预告：' + (($('.b-intro-sub') || {}).textContent || ''));
   ok(/第 2 关/.test(($('.b-intro-cap') || {}).textContent || ''), '开场演出关卡标题异常：' + (($('.b-intro-cap') || {}).textContent || ''));
   click($('#bIntroSkip'));
   await sleep(40);
@@ -615,7 +628,8 @@ for (const k of ['plant', 'ultra', 'robot']) {
   ok(st.classList.contains('th-' + k), '主题 ' + k + ' 未给舞台加类名：' + st.className);
   ok($('#bMode').textContent.includes(THEMES[k].n) && $('#bMode').textContent.includes(THEMES[k].chip), '主题 ' + k + ' HUD 未标出主题名：' + $('#bMode').textContent);
   ok(!st.querySelector('#bHero') && !st.querySelector('#bMon') && !st.querySelector('#bMonIco') && !st.querySelector('#bDecor'), '主题 ' + k + ' 仍渲染角色 DOM');
-  ok(!/mc-truck|mc-scout|mc-tyrant|mc-jet|mc-drone|b-hero|b-mon\b/.test(st.innerHTML), '主题 ' + k + ' 仍渲染机甲/怪物角色');
+  ok(!/mc-truck|mc-scout|mc-tyrant|mc-jet|mc-drone|b-mon\b|b-shot|b-boom/.test(st.innerHTML), '主题 ' + k + ' 仍渲染机甲/怪物角色');
+  ok(st.querySelector('.b-actors') && st.querySelector('.b-actors img'), '主题 ' + k + ' 未渲染角色贴图层');
   if (k === 'robot') {
     ok(!!st.querySelector('.b-sc-city svg.mc-city') && $$('#bStage .b-sc-beam').length === 3, '未来钢城缺钢铁天际线或能量光柱');
   } else {
@@ -675,7 +689,7 @@ click($$('#gTabs .g-tab').find(t => t.dataset.k === 'play')); await sleep(80);  
 ok($$('#gBody [data-seg="theme"]').length === 3, '家长区「玩法」应是三套场景主题：' + $$('#gBody [data-seg="theme"]').map(b => b.dataset.v).join(','));
 ok($$('#gBody [data-seg="theme"]').map(b => b.dataset.v).join(',') === 'plant,ultra,robot', '主题选项应为 plant/ultra/robot：' + $$('#gBody [data-seg="theme"]').map(b => b.dataset.v).join(','));
 ok(!/经典小狐/.test($('#gBody').textContent), '设置里仍出现已下线的「经典小狐」');
-ok(/绿野森林/.test($('#gBody').textContent) && /5 幕/.test($('#gBody').textContent) && /进度/.test($('#gBody').textContent), '设置页缺场景主题说明');
+ok(/绿野森林/.test($('#gBody').textContent) && /6 幕/.test($('#gBody').textContent) && /进度/.test($('#gBody').textContent), '设置页缺场景主题说明');
 click($$('#gBody [data-seg="theme"]').find(b => b.getAttribute('data-v') === 'ultra'));
 await sleep(80);
 ok(win.Store.settings().theme === 'ultra', '设置页点击主题未写入存档');
@@ -719,8 +733,8 @@ win.App.go('home'); await sleep(20);
 click($$('#hDoors .door').find(d => d.dataset.s === 'chinese')); await sleep(60);
 click($('#mTrack .m-node[data-lv="1"]') || $('#mTrack .m-node')); await sleep(60);
 const ovMap = $('.ov');
-ok(ovMap && /5 幕随进度切换/.test(ovMap.textContent) && /开始闯关/.test(ovMap.textContent), '关卡确认页未说明 5 幕场景 / 开始闯关按钮');
-ok(ovMap && /蘑菇草甸 → 池塘木桥 → 悬崖瀑布 → 冰雪洞窟 → 星之门/.test(ovMap.textContent), '关卡确认页缺 5 幕场景名单');
+ok(ovMap && /6 幕随进度切换/.test(ovMap.textContent) && /开始闯关/.test(ovMap.textContent), '关卡确认页未说明 6 幕场景 / 开始闯关按钮');
+ok(ovMap && /蘑菇草甸 → 池塘木桥 → 悬崖瀑布 → 冰雪洞窟 → 答题赛道 → 星之门/.test(ovMap.textContent), '关卡确认页缺 6 幕场景名单');
 ok(ovMap && /无角色/.test(ovMap.textContent) && !/⚔️|小狐|怪物/.test(ovMap.textContent), '关卡确认页仍残留角色/打怪文案');
 click($('#lvNo')); await sleep(30);
 

@@ -1,11 +1,13 @@
-/* scenes.js —— 任务进度场景系统（纯 CSS / 内联 SVG，无任何角色与外部资源）
-   参考视频的「世界旅程」被拆成 5 幕进度场景，随本关答题进度 0% → 100% 依次推进：
-     0-20%  蘑菇草甸   (meadow)  粉/紫大蘑菇、树屋、路牌、细雨
-     20-40% 池塘木桥   (pond)    池塘荷叶、木栈桥、芦苇、水波
-     40-60% 悬崖瀑布   (cliff)   双崖索桥、瀑布、松树
-     60-80% 冰雪洞窟   (ice)     冰晶、倒挂冰棱、雪蘑菇、雪原
-     80-100% 星之门    (star)    夜空、弯月、答案之门、云海
-   全部美术为原创几何 SVG（粗描边 + 糖果色），不包含视频角色、商标或外部图片。 */
+/* scenes.js —— 任务进度场景系统（SVG 场景 + 原创图片角色贴图 game/www/img/*.png）
+   参考视频的「世界旅程」拆成 6 幕进度场景，随本关答题进度 0% → 100% 依次推进：
+     0-17%  蘑菇草甸   (meadow)  粉/紫大蘑菇、树屋、路牌、细雨
+     17-33% 池塘木桥   (pond)    池塘荷叶、木栈桥、芦苇、水波
+     33-50% 悬崖瀑布   (cliff)   双崖索桥、瀑布、松树
+     50-67% 冰雪洞窟   (ice)     冰晶、倒挂冰棱、雪蘑菇、雪原
+     67-83% 答题赛道   (race)    沥青赛道、红白路缘、看台、终点旗（答对赛车冲刺）
+     83-100% 星之门    (star)    夜空、弯月、答案之门、云海
+   场景美术为原创几何 SVG（粗描边 + 糖果色）；角色（小勇士 / 果冻小怪 / 赛车）
+   为原创生成的透明 PNG 贴图，由 battle.js 的 b-actors 层按场景挂载。 */
 (function (global) {
   'use strict';
 
@@ -14,10 +16,11 @@
     { key: 'pond', name: '池塘木桥', weather: 'petal', tip: '荷叶漂在木栈桥边' },
     { key: 'cliff', name: '悬崖瀑布', weather: 'mist', tip: '双崖之间拉起索桥' },
     { key: 'ice', name: '冰雪洞窟', weather: 'snow', tip: '冰晶挂满了洞口' },
+    { key: 'race', name: '答题赛道', weather: 'speed', tip: '答对一题，赛车往前冲一截' },
     { key: 'star', name: '星之门', weather: 'firefly', tip: '云海尽头亮起答案之门' }
   ];
 
-  /** 进度 → 场景序号：done/total 落在哪一幕（5 幕均分，最后一题完成时仍在第 5 幕） */
+  /** 进度 → 场景序号：done/total 落在哪一幕（6 幕均分，最后一题完成时仍在第 6 幕） */
   function index(done, total) {
     var t = Math.max(1, total || 1), d = Math.max(0, Math.min(t, done || 0));
     return Math.min(SCENES.length - 1, Math.floor(d / t * SCENES.length));
@@ -57,6 +60,30 @@
       return SVG_OPEN +
         '<path fill="#B7D6F2" opacity=".6" d="M0 250 L90 150 L170 210 L260 122 L360 218 L470 148 L560 224 L660 138 L760 220 L800 196 L800 300 L0 300Z"/>' +
         '<path fill="#D8EAFA" opacity=".75" d="M0 262 L130 196 L250 250 L380 188 L520 256 L660 200 L800 252 L800 300 L0 300Z"/></svg>';
+    }
+    if (key === 'race') {
+      return SVG_OPEN +
+        /* 远山 */
+        '<path fill="#9FE0C0" opacity=".6" d="M0 240 Q140 176 300 226 T620 204 T800 232 L800 300 L0 300Z"/>' +
+        /* 看台：顶棚 + 观众色块 */
+        '<g stroke="#4A3B2C" stroke-width="3" stroke-linejoin="round">' +
+        '<path fill="#F58FB5" d="M44 236 L188 236 L172 214 L60 214 Z"/>' +
+        '<rect fill="#F3D2AC" x="56" y="236" width="120" height="52" rx="6"/>' +
+        '</g>' +
+        '<g fill="#FFD166"><rect x="66" y="244" width="10" height="10" rx="2"/><rect x="86" y="244" width="10" height="10" rx="2"/><rect x="106" y="244" width="10" height="10" rx="2"/><rect x="126" y="244" width="10" height="10" rx="2"/><rect x="146" y="244" width="10" height="10" rx="2"/>' +
+        '<rect x="66" y="262" width="10" height="10" rx="2" fill="#9BE6FF"/><rect x="86" y="262" width="10" height="10" rx="2" fill="#FF8FB5"/><rect x="106" y="262" width="10" height="10" rx="2" fill="#A5E88E"/><rect x="126" y="262" width="10" height="10" rx="2" fill="#FFD166"/><rect x="146" y="262" width="10" height="10" rx="2" fill="#C9B8F5"/></g>' +
+        /* 广告牌 */
+        '<g stroke="#4A3B2C" stroke-width="3">' +
+        '<rect fill="#D9A86A" x="524" y="244" width="8" height="44" rx="3"/><rect fill="#D9A86A" x="592" y="244" width="8" height="44" rx="3"/>' +
+        '<rect fill="#FFF1D6" x="500" y="212" width="124" height="36" rx="7"/>' +
+        '</g>' +
+        '<g fill="none" stroke="#4C7EEB" stroke-width="4" stroke-linecap="round"><path d="M514 230 h20"/><path d="M540 230 h20" stroke="#F58FB5"/><path d="M566 230 h20" stroke="#FFD166"/><path d="M592 230 h20" stroke="#6BCB77"/></g>' +
+        /* 松树与气球 */
+        '<g stroke="#4A3B2C" stroke-width="3" stroke-linejoin="round">' +
+        '<path fill="#B9855B" d="M700 252 L708 252 L708 282 L700 282 Z"/>' +
+        '<path fill="#4FA866" d="M704 198 L730 248 L678 248 Z"/><path fill="#4FA866" d="M704 214 L734 266 L674 266 Z"/>' +
+        '</g>' +
+        '</svg>';
     }
     return SVG_OPEN +
       '<g fill="#FFF7C8">' +
@@ -223,6 +250,46 @@
         '<path d="M232 294 q28 -30 64 -10 q26 -18 54 10 z"/><path d="M556 294 q24 -26 54 -8 q20 -14 44 8 z"/></g>' +
         '</svg>';
     }
+    if (key === 'race') {
+      return SVG_OPEN +
+        /* 终点拱门（右）：双柱 + 格子横幅 */
+        '<g stroke="#4A3B2C" stroke-width="3" stroke-linejoin="round">' +
+        '<rect fill="#E9E4FF" x="668" y="158" width="16" height="134" rx="5"/>' +
+        '<rect fill="#E9E4FF" x="776" y="158" width="16" height="134" rx="5"/>' +
+        '<rect fill="#FFF1D6" x="646" y="128" width="168" height="34" rx="7"/>' +
+        '</g>' +
+        '<g fill="#4A3B2C">' +
+        '<rect x="652" y="134" width="8" height="8"/><rect x="668" y="134" width="8" height="8" opacity=".25"/>' +
+        '<rect x="684" y="134" width="8" height="8"/><rect x="700" y="134" width="8" height="8" opacity=".25"/>' +
+        '<rect x="716" y="134" width="8" height="8"/><rect x="732" y="134" width="8" height="8" opacity=".25"/>' +
+        '<rect x="748" y="134" width="8" height="8"/><rect x="764" y="134" width="8" height="8" opacity=".25"/>' +
+        '<rect x="780" y="134" width="8" height="8"/><rect x="796" y="134" width="8" height="8" opacity=".25"/>' +
+        '</g>' +
+        '<text x="730" y="159" text-anchor="middle" font-size="17" font-weight="800" fill="#4A3B2C" font-family="Arial, sans-serif">FINISH</text>' +
+        /* 起点旗（左） */
+        '<g stroke="#4A3B2C" stroke-width="3" stroke-linejoin="round">' +
+        '<rect fill="#8B5A2B" x="52" y="212" width="6" height="80" rx="3"/>' +
+        '<path fill="#FF8FB5" d="M58 214 L110 228 L58 242 Z"/>' +
+        '</g>' +
+        /* 轮胎堆与路锥 */
+        '<g stroke="#4A3B2C" stroke-width="2.5">' +
+        '<ellipse fill="#3C4048" cx="250" cy="284" rx="22" ry="8"/>' +
+        '<ellipse fill="#545A64" cx="250" cy="276" rx="22" ry="8"/>' +
+        '<ellipse fill="#3C4048" cx="250" cy="268" rx="22" ry="8"/>' +
+        '</g>' +
+        '<g stroke="#C97B1A" stroke-width="2.5">' +
+        '<path fill="#FF8A3C" d="M330 288 L338 262 L354 262 L362 288 Z"/>' +
+        '<rect fill="#FFF3B0" x="336" y="272" width="20" height="6" rx="2" stroke="none"/>' +
+        '<path fill="#FF8A3C" d="M446 288 L452 268 L464 268 L470 288 Z"/>' +
+        '</g>' +
+        /* 维修站小屋（右后） */
+        '<g stroke="#4A3B2C" stroke-width="3" stroke-linejoin="round">' +
+        '<rect fill="#F3D2AC" x="520" y="240" width="90" height="52" rx="6"/>' +
+        '<path fill="#4C7EEB" d="M512 244 L565 216 L618 244 Z"/>' +
+        '<rect fill="#FFF1D6" x="536" y="256" width="26" height="22" rx="4"/>' +
+        '</g>' +
+        '</svg>';
+    }
     /* star —— 答案之门 */
     return SVG_OPEN +
       /* 云海 */
@@ -275,6 +342,11 @@
       return '<svg viewBox="0 0 40 46" aria-hidden="true"><g stroke="#5E9FD0" stroke-width="2" stroke-linejoin="round">' +
         '<path d="M8 44 L14 16 L22 44 Z" fill="#BFE9FF"/><path d="M16 44 L24 6 L32 44 Z" fill="#E4F6FF"/>' +
         '<path d="M26 44 L31 22 L36 44 Z" fill="#A9DFFF"/></g></svg>';
+    }
+    if (key === 'race') {
+      return '<svg viewBox="0 0 40 44" aria-hidden="true"><rect x="18" y="10" width="4" height="34" rx="2" fill="#8B5A2B"/>' +
+        '<g stroke="#4A3B2C" stroke-width="1.6" stroke-linejoin="round"><path fill="#4A3B2C" d="M22 8 L38 12 L22 16 Z"/>' +
+        '<path fill="#FFFFFF" d="M22 16 L38 20 L22 24 Z"/></g></svg>';
     }
     return '<svg viewBox="0 0 44 48" aria-hidden="true"><path d="M22 4 l5.6 11.4 l12.6 1.8 l-9.1 8.9 l2.1 12.5 l-11.2 -5.9 l-11.2 5.9 l2.1 -12.5 l-9.1 -8.9 l12.6 -1.8 z" fill="#FFD166" stroke="#C98A1C" stroke-width="2.5" stroke-linejoin="round"/>' +
       '<circle cx="22" cy="23" r="4" fill="#FFF6D6"/></svg>';

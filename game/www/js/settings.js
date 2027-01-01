@@ -157,7 +157,7 @@
     var cur = Store.settings().theme || 'plant', t = T[cur] || T.plant || {};
     var SC = (window.Scenes && window.Scenes.names) ? window.Scenes.names() : ['蘑菇草甸', '池塘木桥', '悬崖瀑布', '冰雪洞窟', '星之门'];
     return '<div class="g-note g-theme">当前：<b>' + (t.chip || '🌿') + ' ' + (t.n || '绿野森林') + '</b>' +
-      (t.tip ? '　' + t.tip : '') + '<br>进度场景（5 幕）：<b>' + SC.join(' → ') + '</b><br>' +
+      (t.tip ? '　' + t.tip : '') + '<br>进度场景（6 幕）：<b>' + SC.join(' → ') + '</b><br>' +
       '每答对一题推进一步并点亮一处进度信物，进度跨过 1/5 自动切换场景并播放铺板过场；' +
       '结算为聚光答案之门 + 三星砸落，下一关走过桥铺板演出。全程无打怪角色动画，切换后下一关生效。</div>';
   }
@@ -250,7 +250,7 @@
   }
 
   function bankInfo() {
-    var g = (Store.profile() || {}).grade || 3;
+    var g = (Store.profile() || {}).grade || 1;
     var rows = [['语文', 'chinese'], ['英语', 'english'], ['综合', 'general']].map(function (x) {
       var tys = Object.keys(QGEN.types).filter(function (t) { return QGEN.types[t].subj === x[1] && QGEN.supports(t, g); });
       var n = tys.reduce(function (a, t) { return a + QGEN.rowCount(t, g); }, 0);
@@ -266,7 +266,7 @@
   function doImport() {
     var raw = document.getElementById('impTa').value || '';
     var lines = raw.split(/\r?\n/).map(function (l) { return l.trim(); }).filter(Boolean);
-    var grade = (Store.profile() || {}).grade || 3;
+    var grade = (Store.profile() || {}).grade || 1;
     var ok = [], bad = [];
     var seen = {};
     (Store.customBank() || []).forEach(function (r) { seen[r.g + '|' + r.stem] = 1; });
