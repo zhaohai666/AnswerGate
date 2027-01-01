@@ -23,7 +23,7 @@
       rate: 'slow',               // 朗读语速 slow | normal
       showAnswer: true,           // 答案提示（关闭只影响展示，错题照常收集）
       pin: '2580',                // 家长密码
-      theme: 'plant',             // 闯关动画主题：plant（植物大战僵尸）/ ultra（奥特曼大战怪兽）/ robot（大战变形金刚）
+      theme: 'plant',             // 场景主题（v6.4 无角色）：plant 绿野森林 / ultra 星光峡谷 / robot 未来钢城（只换配色与远景）
       minPerLevel: 15,            // 每关奖励娱乐时长
       minPerBoss: 25,
       timeLimitPerDay: 0,         // 每日上限（0 = 不限）

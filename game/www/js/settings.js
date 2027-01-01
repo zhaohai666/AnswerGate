@@ -71,13 +71,13 @@
     var body = document.getElementById('gBody');
     var h = '';
     if (tab === 'play') {
-      h += '<div class="g-sec">🎬 闯关动画（打怪演出风格）</div>' +
+      h += '<div class="g-sec">🎬 闯关动画（进度场景风格）</div>' +
         seg('theme', '动画主题', [
-          { v: 'plant', n: '🌻 植物大战僵尸' },
-          { v: 'ultra', n: '🦸 奥特曼大战怪兽' },
-          { v: 'robot', n: '🤖 大战变形金刚' }
+          { v: 'plant', n: '🌿 绿野森林' },
+          { v: 'ultra', n: '✨ 星光峡谷' },
+          { v: 'robot', n: '🏙️ 未来钢城' }
         ]) + themeNote() +
-        sw('sfx', '音效', '答对/攻击/通关提示音') + sw('bgm', '背景音乐', '轻音乐循环') + sw('shake', '震动反馈', '命中与通关时轻震') +
+        sw('sfx', '音效', '答对/通关提示音') + sw('bgm', '背景音乐', '轻音乐循环') + sw('shake', '震动反馈', '答对与通关时轻震') +
         sw('mic', '麦克风与听说题', '关闭后自动跳过听说题，其余功能照常') +
         seg('rate', '朗读语速', [{ v: 'slow', n: '慢' }, { v: 'normal', n: '正常' }]) +
         sw('showAnswer', '答案提示', '答错时展示正确答案与解析（关闭仍会记入错题本）') +
@@ -151,14 +151,15 @@
     return '<label class="g-sw"><span><b>' + label + '</b>' + (note ? '<i>' + esc(note) + '</i>' : '') + '</span>' +
       '<button class="g-toggle' + (v ? ' on' : '') + '" data-sw="' + k + '">' + (v ? '开' : '关') + '</button></label>';
   }
-  /** 主题说明：让孩子/家长看清每套动画换了什么（主角、敌人、弹道、击杀台词） */
+  /** 主题说明：让孩子/家长看清每套场景主题换了什么（配色与远景，无角色） */
   function themeNote() {
     var T = (window.Battle && window.Battle.THEMES) || {};
     var cur = Store.settings().theme || 'plant', t = T[cur] || T.plant || {};
-    var line = '主角 <b>' + (t.hero || '🦊 小狐') + '</b>　敌人 <b>' + (t.mons ? t.mons.slice(0, 3).join(' ') : '👻 学科小妖') +
-      '</b>　弹道 <b>' + (t.shot || []).join(' ') + '</b>';
-    return '<div class="g-note g-theme">当前：<b>' + (t.chip || '🌻') + ' ' + (t.n || '植物大战僵尸') + '</b><br>' + line +
-      (t.ko ? '<br>击杀台词：' + t.ko : '') + '<br>切换后下一关生效，题目内容与闯关进度不受影响。</div>';
+    var SC = (window.Scenes && window.Scenes.names) ? window.Scenes.names() : ['蘑菇草甸', '池塘木桥', '悬崖瀑布', '冰雪洞窟', '星之门'];
+    return '<div class="g-note g-theme">当前：<b>' + (t.chip || '🌿') + ' ' + (t.n || '绿野森林') + '</b>' +
+      (t.tip ? '　' + t.tip : '') + '<br>进度场景（5 幕）：<b>' + SC.join(' → ') + '</b><br>' +
+      '每答对一题推进一步并点亮一处进度信物，进度跨过 1/5 自动切换场景并播放铺板过场；' +
+      '结算为聚光答案之门 + 三星砸落，下一关走过桥铺板演出。全程无打怪角色动画，切换后下一关生效。</div>';
   }
 
   function seg(k, label, items, multi) {

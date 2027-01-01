@@ -69,105 +69,6 @@
 .m-node-stars { font-size: 15px; letter-spacing: 1px; color: #FFD166; flex: none; }
 .m-node.now .m-node-stars { color: #b07000; }
 
-/* ---------------- 战斗界面 ---------------- */
-#screen-battle { display: none; flex-direction: column; padding: max(8px, env(safe-area-inset-top)) 12px 10px; overflow: hidden; }
-#screen-battle.on { display: flex; }
-.b-hud { display: flex; align-items: center; gap: 10px; }
-.b-quit { width: 48px; height: 48px; border: 0; border-radius: 16px; background: rgba(255,255,255,.16); font-size: 22px; color: #fff; flex: none; }
-.b-prog { flex: 1; min-width: 0; }
-.b-prog-top { display: flex; justify-content: space-between; font-size: 14px; opacity: .9; margin-bottom: 4px; }
-.b-bar { height: 10px; border-radius: 99px; background: rgba(0,0,0,.3); overflow: hidden; }
-.b-bar i { display: block; height: 100%; width: 0; background: linear-gradient(90deg, #5BE0A8, #FFD166); transition: width .35s; }
-.b-who { font-size: 13.5px; background: rgba(0,0,0,.25); padding: 6px 10px; border-radius: 999px; flex: none; max-width: 34%; overflow: hidden; white-space: nowrap; }
-
-.b-stage { position: relative; height: 25vh; min-height: 150px; margin: 8px 0; border-radius: 22px; background: radial-gradient(120% 90% at 50% 100%, rgba(255,255,255,.16), rgba(0,0,0,.18)); overflow: hidden; }
-.b-mon { position: absolute; right: 12%; top: 6%; text-align: center; width: 40%; }
-.b-mon-body { font-size: 74px; line-height: 1.05; filter: drop-shadow(0 6px 0 rgba(0,0,0,.25)); animation: monFloat 2.6s ease-in-out infinite; }
-.b-mon.boss .b-mon-body { font-size: 92px; }
-.b-mon-name { font-size: 15px; font-weight: 700; margin-top: 2px; }
-.b-mon-hp { height: 12px; border-radius: 99px; background: rgba(0,0,0,.35); overflow: hidden; margin-bottom: 4px; }
-.b-mon-hp i { display: block; height: 100%; width: 100%; background: linear-gradient(90deg, #FF5F7E, #FF9F2E); transition: width .3s; }
-.b-mon-tip { font-size: 12px; opacity: .8; margin-top: 2px; }
-.b-hero { position: absolute; left: 10%; bottom: 8%; font-size: 56px; transition: transform .26s cubic-bezier(.3,1.6,.5,1); }
-.b-hero.atk { transform: translate(58px, -26px) scale(1.12) rotate(-6deg); }
-.b-mon.hit .b-mon-body { animation: monHit .42s ease; }
-.b-mon.die .b-mon-body { animation: monDie .5s ease forwards; }
-.b-fx { position: absolute; inset: 0; pointer-events: none; }
-.b-pop { position: absolute; transform: translateX(-50%); font-size: 26px; font-weight: 900; text-shadow: 0 3px 0 rgba(0,0,0,.35); animation: popUp .9s ease forwards; white-space: nowrap; }
-
-.b-q { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 8px; overflow-y: auto; }
-.b-tag { display: flex; align-items: center; gap: 8px; font-size: 13px; opacity: .9; flex-wrap: wrap; }
-.b-tag-sub { color: #fff; padding: 4px 10px; border-radius: 999px; font-weight: 700; font-size: 13px; }
-.b-tag-skill { background: rgba(255,255,255,.18); padding: 3px 9px; border-radius: 999px; }
-.b-stem { font-size: 28px; line-height: 1.42; font-weight: 700; background: rgba(0,0,0,.24); border-radius: 18px; padding: 12px 14px; min-height: 76px; }
-.b-stem-txt { word-break: break-word; }
-.b-pic { font-size: 40px; margin-bottom: 4px; }
-.b-svg { margin: 2px 0 6px; }
-.b-svg svg { max-width: 100%; height: auto; }
-.b-tools { display: flex; gap: 8px; flex-wrap: wrap; }
-.b-tool { min-height: 44px; padding: 0 14px; border: 0; border-radius: 999px; background: rgba(255,255,255,.16); color: #fff; font-size: 15px; }
-.b-tool-quit { margin-left: auto; opacity: .75; font-size: 13px; }
-.b-body { flex: 1; }
-
-.b-opts { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
-.b-opts-2 { grid-template-columns: 1fr 1fr; }
-.b-opt { display: flex; align-items: center; gap: 8px; min-height: 68px; padding: 10px 12px; border: 0; border-radius: 18px; background: rgba(255,255,255,.94); color: #221646; font-size: 22px; font-weight: 700; text-align: left; line-height: 1.25; }
-.b-opt:active { transform: scale(.97); }
-.b-opt-i { width: 30px; height: 30px; flex: none; border-radius: 9px; background: #221646; color: #FFD166; display: grid; place-items: center; font-size: 15px; }
-.b-opt-t { flex: 1; min-width: 0; word-break: break-word; }
-.b-opt.good { background: #5BE0A8; box-shadow: 0 0 0 4px rgba(91,224,168,.35); }
-.b-opt.bad { background: #FFC46B; }
-.b-opt.is-right { box-shadow: 0 0 0 4px rgba(91,224,168,.6); }
-
-.b-num-view { font-size: 40px; font-weight: 900; text-align: center; background: rgba(0,0,0,.28); border-radius: 16px; padding: 10px; margin-bottom: 10px; letter-spacing: 4px; }
-.b-num-pad { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
-.b-key { min-height: 60px; border: 0; border-radius: 16px; background: rgba(255,255,255,.92); color: #221646; font-size: 24px; font-weight: 800; }
-.b-key:active { transform: scale(.96); }
-.b-key-fn { background: rgba(255,255,255,.24); color: #fff; font-size: 20px; }
-.b-key-go { background: #FFD166; color: #3a2600; }
-
-.b-order-slots { display: flex; flex-wrap: wrap; gap: 8px; min-height: 56px; padding: 8px; border-radius: 16px; background: rgba(0,0,0,.26); margin-bottom: 10px; align-items: center; }
-.b-order-hint { font-size: 14px; opacity: .7; }
-.b-order-pool { display: flex; flex-wrap: wrap; gap: 8px; }
-.b-chip { min-height: 52px; padding: 0 14px; border: 0; border-radius: 14px; background: rgba(255,255,255,.94); color: #221646; font-size: 20px; font-weight: 700; }
-.b-go { min-height: 60px; padding: 0 22px; border: 0; border-radius: 16px; background: #FFD166; color: #3a2600; font-size: 20px; font-weight: 800; }
-
-.b-voice { display: flex; flex-direction: column; gap: 10px; }
-.b-voice-target { font-size: 30px; font-weight: 800; text-align: center; background: rgba(0,0,0,.26); border-radius: 16px; padding: 12px; line-height: 1.4; }
-.b-voice-row { display: flex; gap: 10px; align-items: stretch; }
-.b-voice-demo { min-height: 60px; padding: 0 16px; border: 0; border-radius: 18px; background: rgba(255,255,255,.2); color: #fff; font-size: 18px; font-weight: 700; }
-.b-mic { flex: 1; min-height: 76px; border: 0; border-radius: 20px; background: linear-gradient(160deg, #FF5F7E, #FF9F2E); color: #fff; display: flex; align-items: center; justify-content: center; gap: 10px; font-size: 20px; font-weight: 800; }
-.b-mic-ico { font-size: 30px; }
-.b-mic.rec { background: linear-gradient(160deg, #2FC98A, #6FE3FF); animation: micPulse 1.1s infinite; }
-.b-voice-heard { font-size: 16px; line-height: 1.5; background: rgba(0,0,0,.24); border-radius: 14px; padding: 10px 12px; min-height: 44px; }
-.b-voice-heard b { color: #FFD166; }
-.b-voice-acts { display: flex; gap: 10px; flex-wrap: wrap; }
-.b-voice-alt { min-height: 52px; padding: 0 16px; border: 0; border-radius: 16px; background: rgba(255,255,255,.2); color: #fff; font-size: 16px; font-weight: 700; }
-.b-voice-note { font-size: 14px; opacity: .85; width: 100%; }
-
-.b-judge { border-radius: 16px; padding: 10px 12px; font-size: 17px; line-height: 1.5; }
-.b-judge.right { background: rgba(91,224,168,.22); }
-.b-judge.wrong { background: rgba(255,196,107,.22); }
-.b-judge-main { font-size: 20px; font-weight: 800; }
-.b-judge-ans { margin-top: 4px; } .b-judge-ans b { color: #5BE0A8; font-size: 19px; }
-.b-judge-why { margin-top: 4px; font-size: 15px; opacity: .92; }
-.b-judge-tip { margin-top: 4px; font-size: 13px; opacity: .75; }
-
-/* 结算 */
-.b-over { position: fixed; inset: 0; z-index: 40; background: rgba(10,6,26,.72); display: grid; place-items: center; padding: 16px; }
-.b-over-card { width: 100%; max-width: 420px; background: linear-gradient(170deg, #2A1B5E, #1B1440); border-radius: 24px; padding: 18px; text-align: center; box-shadow: 0 14px 40px rgba(0,0,0,.5); animation: rise .3s ease; }
-.b-over-title { font-size: 26px; font-weight: 900; }
-.b-stars { font-size: 40px; margin: 8px 0; letter-spacing: 6px; color: #FFD166; }
-.b-over-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin: 10px 0; }
-.b-over-grid div { background: rgba(255,255,255,.1); border-radius: 14px; padding: 8px 4px; display: flex; flex-direction: column; }
-.b-over-grid b { font-size: 22px; color: #FFD166; } .b-over-grid span { font-size: 12px; opacity: .8; }
-.b-over-msg { font-size: 16px; margin: 6px 0 12px; }
-.b-over-btns { display: flex; flex-direction: column; gap: 10px; }
-.b-btn { min-height: 58px; border: 0; border-radius: 18px; background: rgba(255,255,255,.16); color: #fff; font-size: 19px; font-weight: 700; }
-.b-btn.main { background: #FFD166; color: #3a2600; }
-.b-confetti { position: fixed; inset: 0; pointer-events: none; z-index: 45; overflow: hidden; }
-.b-conf { position: absolute; top: -8%; animation: fall 2.2s linear forwards; }
-
 /* ---------------- 档案 ---------------- */
 .pf-tip { font-size: 15px; line-height: 1.6; background: rgba(0,0,0,.24); border-radius: 16px; padding: 10px 12px; margin-bottom: 12px; }
 .pf-grid { display: flex; flex-direction: column; gap: 12px; }
@@ -288,25 +189,12 @@
 .bd.off { opacity: .4; filter: grayscale(.7); }
 .bd-i { font-size: 32px; } .bd b { font-size: 14.5px; } .bd i { font-size: 11.5px; opacity: .8; font-style: normal; line-height: 1.4; }
 
-/* ---------------- 动画 ---------------- */
-@keyframes monFloat { 0%,100% { transform: translateY(0); } 50% { transform: translateY(-8px); } }
-@keyframes monHit { 0% { transform: translateX(0) scale(1); } 25% { transform: translateX(-10px) scale(1.06) rotate(-4deg); } 55% { transform: translateX(8px) scale(.96) rotate(3deg); } 100% { transform: translateX(0) scale(1); } }
-@keyframes monDie { to { transform: scale(.2) rotate(20deg); opacity: 0; } }
-@keyframes popUp { 0% { transform: translate(-50%, 0) scale(.6); opacity: 0; } 25% { transform: translate(-50%, -18px) scale(1.15); opacity: 1; } 100% { transform: translate(-50%, -70px) scale(1); opacity: 0; } }
-@keyframes micPulse { 0%,100% { box-shadow: 0 0 0 0 rgba(91,224,168,.5); } 50% { box-shadow: 0 0 0 12px rgba(91,224,168,0); } }
-@keyframes rise { from { transform: translateY(24px) scale(.96); opacity: 0; } }
-@keyframes fall { to { transform: translateY(110vh) rotate(540deg); opacity: .2; } }
-
 /* 平板与矮屏 */
 @media (min-width: 640px) {
   .h-doors { grid-template-columns: repeat(4, 1fr); }
-  .b-opts { grid-template-columns: repeat(4, 1fr); }
   .bd-grid { grid-template-columns: repeat(5, 1fr); }
   .st-cards { grid-template-columns: repeat(4, 1fr); }
-  .b-stage { height: 22vh; }
 }
 @media (max-height: 620px) {
-  .b-stem { font-size: 24px; min-height: 62px; }
-  .b-mon-body { font-size: 58px; } .b-hero { font-size: 44px; }
   .h-title h1 { font-size: 30px; } .h-title { margin: 6px 0; }
 }

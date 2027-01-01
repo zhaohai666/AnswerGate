@@ -38,7 +38,7 @@
       '<div id="prModBox"></div>' +
       pickRow('难度', [{ v: 1, n: '简单' }, { v: 2, n: '普通' }, { v: 3, n: '困难' }], 'diff') +
       pickRow('题量', [{ v: 10, n: '10 题' }, { v: 20, n: '20 题' }, { v: 30, n: '30 题' }, { v: 0, n: '不限（自己停）' }], 'count') +
-      '<div class="pr-note">不限时、没有倒计时；答对才会攻击，答错只看不扣分。当前年级：' + grade + ' 年级。</div>';
+      '<div class="pr-note">不限时、没有倒计时；答对才会推进，答错只看不扣分。当前年级：' + grade + ' 年级。</div>';
     var ov = overlay('🎲 自由练习', body, function () {
       var cfg = { subj: s, mod: m, mode: 'free', count: st.n || 30, difficulty: st.d, grade: grade };
       Store.setSettings({});

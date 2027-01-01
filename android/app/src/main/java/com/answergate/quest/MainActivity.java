@@ -195,32 +195,10 @@ public class MainActivity extends Activity {
         ui.post(() -> {
             try {
                 tts = new TextToSpeech(MainActivity.this, status -> {
-                    if (status == TextToSpeech.SUCCESS) {
-                        ttsZhOk = tryVoice(Locale.SIMPLIFIED_CHINESE, Locale.CHINESE, Locale.forLanguageTag("zh-CN"));
-                        ttsEnOk = tryVoice(Locale.US, Locale.ENGLISH, Locale.UK);
-                        tts.setOnUtteranceProgressListener(new UtteranceProgressListener() {
-                            @Override
-                            public void onStart(String id) { jsVoice("onSpeak", "start", speakPayload(id, "")); }
-
-                            @Override
-                            public void onDone(String id) { jsVoice("onSpeak", "done", speakPayload(id, "")); }
-
-                            @Override
-                            @Deprecated
-                            public void onError(String id) { jsVoice("onSpeak", "err", speakPayload(id, "no_voice")); }
-
-                            @Override
-                            public void onError(String id, int code) { jsVoice("onSpeak", "err", speakPayload(id, ttsErrName(code))); }
-                        });
-                        ttsReady = true;
-                        ttsErr = "";
-                        Log.i(TAG, "TTS ready, zh=" + (ttsZhOk != null) + ", en=" + (ttsEnOk != null));
-                    } else {
-                        ttsErr = "设备未提供离线朗读引擎";
-                        Log.w(TAG, "TTS init failed: " + status);
-                    }
-                    /* 关键：异步初始化完成后主动通知前端重探能力，避免启动期 probe 过早导致朗读永久静音 */
-                    jsVoice("ready", ttsReady ? "ok" : "fail", "{\"err\":\"" + esc(ttsErr) + "\"}");
+                    /* onInit 可能在 TextToSpeech 构造函数返回前同步回调（冷启动 / 引擎绑定极快时实测触发），
+                       此时 tts 字段仍为 null，直接访问会 NPE 导致启动闪退；
+                       统一再 post 到主线程队列尾部，等构造返回、字段赋值完成后再处理 */
+                    ui.post(() -> handleTtsInit(status));
                 });
             } catch (Exception e) {
                 ttsErr = "朗读初始化失败";
@@ -228,6 +206,48 @@ public class MainActivity extends Activity {
                 jsVoice("ready", "fail", "{\"err\":\"" + esc(ttsErr) + "\"}");
             }
         });
+    }
+
+    /** onInit 结果处理（已保证在 tts 字段赋值之后执行） */
+    private void handleTtsInit(int status) {
+        if (tts == null) {
+            ttsReady = false;
+            ttsErr = "设备未提供离线朗读引擎";
+            jsVoice("ready", "fail", "{\"err\":\"" + esc(ttsErr) + "\"}");
+            return;
+        }
+        try {
+            if (status == TextToSpeech.SUCCESS) {
+                ttsZhOk = tryVoice(Locale.SIMPLIFIED_CHINESE, Locale.CHINESE, Locale.forLanguageTag("zh-CN"));
+                ttsEnOk = tryVoice(Locale.US, Locale.ENGLISH, Locale.UK);
+                tts.setOnUtteranceProgressListener(new UtteranceProgressListener() {
+                    @Override
+                    public void onStart(String id) { jsVoice("onSpeak", "start", speakPayload(id, "")); }
+
+                    @Override
+                    public void onDone(String id) { jsVoice("onSpeak", "done", speakPayload(id, "")); }
+
+                    @Override
+                    @Deprecated
+                    public void onError(String id) { jsVoice("onSpeak", "err", speakPayload(id, "no_voice")); }
+
+                    @Override
+                    public void onError(String id, int code) { jsVoice("onSpeak", "err", speakPayload(id, ttsErrName(code))); }
+                });
+                ttsReady = true;
+                ttsErr = "";
+                Log.i(TAG, "TTS ready, zh=" + (ttsZhOk != null) + ", en=" + (ttsEnOk != null));
+            } else {
+                ttsErr = "设备未提供离线朗读引擎";
+                Log.w(TAG, "TTS init failed: " + status);
+            }
+        } catch (Exception e) {
+            ttsReady = false;
+            ttsErr = "朗读初始化失败";
+            Log.w(TAG, "TTS init handler exception: " + e.getMessage());
+        }
+        /* 关键：异步初始化完成后主动通知前端重探能力，避免启动期 probe 过早导致朗读永久静音 */
+        jsVoice("ready", ttsReady ? "ok" : "fail", "{\"err\":\"" + esc(ttsErr) + "\"}");
     }
 
     private static String ttsErrName(int code) {
@@ -523,7 +543,7 @@ public class MainActivity extends Activity {
             int[] loc = new int[2];
             web.getLocationOnScreen(loc);
             android.util.DisplayMetrics dm = getResources().getDisplayMetrics();
-            return "{\"version\":\"6.3.7\",\"android\":\"" + Build.VERSION.RELEASE + "\""
+            return "{\"version\":\"6.4.1\",\"android\":\"" + Build.VERSION.RELEASE + "\""
                     + ",\"offsetX\":" + loc[0] + ",\"offsetY\":" + loc[1]
                     + ",\"density\":" + dm.density + ",\"wpx\":" + dm.widthPixels + ",\"hpx\":" + dm.heightPixels + "}";
         }

@@ -1,7 +1,7 @@
 <h1 align="center">AnswerGate Quest</h1>
 
 <p align="center">
-  <strong>An offline, ad-free quiz-battle game that makes practice feel like play — answer correctly to attack!</strong><br/>
+  <strong>An offline, ad-free quiz-battle game that makes practice feel like play — answer correctly to push forward, a wrong answer never ends the run, and there is no timer!</strong><br/>
   For kids in grades 1–6 (ages 6–12). Fully offline. No ads. No tracking. No account.
 </p>
 
@@ -20,9 +20,9 @@
 
 | | |
 |---|---|
-| 🎮 **Answer-to-Attack** | Correct answers trigger a battle animation — the hero charges, fires a projectile, and the monster takes damage. Wrong answers never end the game; they show a friendly hint and the correct answer instead. |
+| 🎮 **Answer-to-Advance** | Correct answers light up a progress token on the meadow and push the scene forward. Wrong answers never end the game; they show a friendly hint and the correct answer instead. |
 | 📚 **4 Subjects, 6 Grade Levels** | Math (auto-generated arithmetic + 13 puzzle types), Chinese, English, and General Knowledge — all tagged with grade and knowledge-point metadata, so questions never exceed the child's grade level. |
-| 🎨 **Battle Themes** | Three switchable battle themes (Plant / Ultra / Mecha), each with its own hero, monsters, projectiles, and effects — gameplay and scoring stay identical. |
+| 🎨 **5-Act Progress Scenes** | Meadow → Pond Bridge → Cliff Waterfall → Ice Cave → Star Gate unlock in order as progress goes 0% → 100%, with plank-laying transitions, a spotlight Answer Gate result, and no character/monster combat. Three scene themes (Forest / Starlight / Future City) only recolor the backdrop. |
 | 🔇 **Voice, Privacy-First** | Listening & speaking exercises use on-device TTS and speech recognition. Audio is processed locally and never uploaded. Denying mic permission simply skips speaking tasks. |
 | 👧👦 **Multi-Kid Profiles** | Each child gets an isolated save: level progress, difficulty, mistake notebook, and stats. A PIN-protected parent area controls difficulty, math config, and custom question banks. |
 | 💾 **Reliable Saves** | Triple-layer persistence (localStorage + two atomic file backups). Survives force-kill, reboot, and in-place upgrades; exportable as text for full restore. |
@@ -95,6 +95,7 @@ AnswerGate/
 
 ## 🗺️ Roadmap
 
+- [x] v6.4.0 — Character-free scene animation system: 5 progress-driven scenes, plank-laying scene transit, spotlight Answer Gate result, bridge crossing cutscene; battle styles split into battle.css
 - [x] v6.3.7 — Extended answer feedback, per-level monster rosters, video-faithful battle animations, cross-battle animation-state fix
 - [x] v6.3.6 — Hanzi question banks, cross-session question dedup, tablet layout
 - [x] v6.3.x — Comprehensive gate expansion (1774+ unique questions)

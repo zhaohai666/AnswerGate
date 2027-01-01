@@ -56,7 +56,7 @@
   };
 
   var TAIL = {
-    right: ['你真棒！', '答对啦！', '就是这样！', '攻击成功！'],
+    right: ['你真棒！', '答对啦！', '就是这样！', '真厉害！'],
     soft: ['差一点点，看看正确答案～', '没关系，记住它下次就会了。', '再想想这个空怎么填～', '一起看看正确答案吧。']
   };
 
@@ -271,7 +271,7 @@
     var rows = BANK_CN.READ.filter(function (r) { return r[0] <= grade; }); if (!rows.length) return null;
     var t = pick(rows);
     return mk({ subj: 'chinese', ty: 'cn_read', skill: 'R', g: t[0], d: d, k: 'read',
-      stem: '大声读出来（读对就算攻击成功）：', say: t[1], al: t[2],
+      stem: '大声读出来（读对就算通过）：', say: t[1], al: t[2],
       aud: t[1], pic: '📖', why: t[3], hint: '先听示范，再自己读一遍。' });
   }
 

@@ -10,6 +10,7 @@
 <link rel="stylesheet" href="css/game.css" />
 <link rel="stylesheet" href="css/v5.css" />
 <link rel="stylesheet" href="css/v6.css" />
+<link rel="stylesheet" href="css/battle.css" />
 </head>
 <body class="theme-home">
 
@@ -37,7 +38,7 @@
     </div>
     <div class="h-title">
       <h1>答案之门</h1>
-      <p>智慧大闯关 · 答对才能攻击，答错不结束，全程不限时</p>
+      <p>智慧大闯关 · 答对才能推进，答错不结束，全程不限时</p>
     </div>
     <div class="h-doors" id="hDoors"></div>
     <div class="h-tip" id="hTip"></div>
@@ -88,7 +89,7 @@
     setKeepScreenOn: function () {}, copyText: function () {}, speak: function () { return 'no'; }, stopSpeak: function () {},
     voiceStatus: function () { return JSON.stringify({ tts: false, ttsZh: false, ttsEn: false, recognizer: false, hasMic: false, perm: 'denied', api: 0 }); },
     askMic: function () { return 'no'; }, listen: function () { return 'no'; }, stopListen: function () {},
-    appInfo: function () { return JSON.stringify({ version: '6.3.7-debug', api: 0, wpx: innerWidth, hpx: innerHeight, density: devicePixelRatio || 1, offsetX: 0, offsetY: 0 }); },
+    appInfo: function () { return JSON.stringify({ version: '6.4.1-debug', api: 0, wpx: innerWidth, hpx: innerHeight, density: devicePixelRatio || 1, offsetX: 0, offsetY: 0 }); },
     exit: function () {}
   };
 })();
@@ -112,6 +113,7 @@
 <script src="js/content.js"></script>
 <script src="js/voice.js"></script>
 <script src="js/mecha.js"></script>
+<script src="js/scenes.js"></script>
 <script src="js/battle.js"></script>
 <script src="js/map.js"></script>
 <script src="js/practice.js"></script>

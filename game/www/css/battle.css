@@ -1,0 +1,694 @@
+/* battle.css —— 战斗屏与场景动画（v6.4 无角色进度场景系统）
+   在 base / game / v5 / v6 之后加载，独占全部 .b-* 战斗样式。
+   设计对照参考视频的动效语法（只借鉴节奏与信息层级，美术全部为原创 SVG/CSS）：
+   · 题板白卡从上方滑入 + 浅蓝知识点胶囊
+   · 4 个橙色圆角选项自左向右阶梯弹出，答对选中项 100ms 内变绿
+   · 题板下细进度条 + 蓝色圆点信物随进度移动
+   · 进度 0%→100% 依次解锁 5 幕场景，跨幕播放「铺板过场」：细绳 → 木板逐块铺设 → 镜头横移
+   · 结算：聚光圆环中的答案之门 + 三星依次砸落 → 蓝紫奖励卡 → 过桥铺板进入下一关
+   本文件不包含任何游戏角色（主角 / 怪物 / 机甲立绘）样式。 */
+
+/* ================= 0. 布局基座 ================= */
+#screen-battle { display: none; }
+#screen-battle.on { display: block; position: relative; height: 100%; padding: 0; overflow: hidden; }
+
+.b-stage {
+  position: absolute; inset: 0; z-index: 1; overflow: hidden; isolation: isolate;
+  background: var(--sky, linear-gradient(180deg, #5FC6E8 0%, #9FE7FF 46%, #D6F5E8 100%));
+  --turf-top: #B7E86C; --turf-mid: #78D268; --soil-1: #E8BC8E; --soil-line: rgba(168, 108, 64, .18);
+}
+.b-sc-sky { position: absolute; inset: 0; background: var(--sky, linear-gradient(180deg, #5FC6E8 0%, #9FE7FF 46%, #D6F5E8 100%)); }
+.b-sc-orb {
+  position: absolute; right: 8%; top: 11%; width: 9vh; height: 9vh; max-width: 62px; max-height: 62px;
+  border-radius: 50%; pointer-events: none;
+  background: radial-gradient(circle at 36% 34%, #FFFBE0, #FFE27A 56%, rgba(255, 209, 102, 0) 72%);
+  filter: drop-shadow(0 0 14px rgba(255, 226, 122, .8));
+  animation: orbPulse 4.2s ease-in-out infinite;
+}
+.b-sc-far, .b-sc-mid { position: absolute; inset: 0; pointer-events: none; }
+.b-sc-svg { display: block; width: 100%; height: 100%; }
+.b-sc-front { position: absolute; left: 0; right: 0; bottom: 0; height: 27%; pointer-events: none;
+  background: linear-gradient(180deg, var(--turf-top) 0 10%, var(--turf-mid) 10% 19%, var(--soil-1) 19% 100%); }
+.b-sc-front::before {
+  content: ''; position: absolute; left: 0; right: 0; top: 0; height: 19%;
+  background: radial-gradient(circle at 8px 0, transparent 8px, var(--turf-top) 9px) 0 0 / 16px 100% repeat-x;
+}
+.b-sc-front::after {
+  content: ''; position: absolute; left: 0; right: 0; top: 19%; bottom: 0;
+  background: repeating-linear-gradient(96deg, var(--soil-line) 0 10px, transparent 10px 62px);
+}
+.b-sc-bloom { position: absolute; inset: 0; pointer-events: none; z-index: 4; }
+.b-sc-weather { position: absolute; inset: 0; overflow: hidden; pointer-events: none; z-index: 5; }
+.b-stage::after { content: ''; position: absolute; inset: 0; pointer-events: none; z-index: 6;
+  background: linear-gradient(0deg, rgba(10, 20, 50, .16) 0%, rgba(10, 20, 50, 0) 34%); }
+
+/* ================= 1. 五幕进度场景（配色 / 地形 / 天气） ================= */
+.sc-meadow { --sky: linear-gradient(180deg, #57C3E6 0%, #9FE7FF 46%, #D6F5E8 100%);
+  --turf-top: #B7E86C; --turf-mid: #78D268; --soil-1: #E8BC8E; --soil-line: rgba(168, 108, 64, .18); }
+.sc-pond { --sky: linear-gradient(180deg, #7BD8F5 0%, #B6EAFF 52%, #E4FAF4 100%);
+  --turf-top: #A9E36B; --turf-mid: #6ECB78; --soil-1: #E2C39A; --soil-line: rgba(150, 104, 60, .16); }
+.sc-cliff { --sky: linear-gradient(180deg, #4FB8E8 0%, #9FE0FF 55%, #E6F7FF 100%);
+  --turf-top: #B7E86C; --turf-mid: #78D268; --soil-1: #F0CBA2; --soil-line: rgba(140, 90, 50, .16); }
+.sc-cliff .b-sc-front::after { background: repeating-linear-gradient(90deg, var(--soil-line) 0 16px, transparent 16px 70px); }
+.sc-ice { --sky: linear-gradient(180deg, #8FA8E8 0%, #C8E2FA 50%, #F2FAFF 100%);
+  --turf-top: #FFFFFF; --turf-mid: #DCEEFB; --soil-1: #B9D9F2; --soil-line: rgba(110, 160, 210, .16); }
+.sc-ice .b-sc-front::after { background: repeating-linear-gradient(115deg, var(--soil-line) 0 3px, transparent 3px 72px); }
+.sc-star { --sky: linear-gradient(180deg, #141A4A 0%, #2B2B75 46%, #5B48A8 78%, #8E7BD8 100%);
+  --turf-top: #9AD6C8; --turf-mid: #5FA9A6; --soil-1: #2E3A78; --soil-line: rgba(150, 190, 255, .14); }
+.sc-star .b-sc-orb { display: none; }
+.sc-star .b-sc-mid { filter: drop-shadow(0 0 10px rgba(255, 236, 170, .35)); }
+
+/* 场景入场微动：远/中/前景分层缓入（跨幕后重播） */
+.b-sc-far.sc-in { animation: scFarIn .6s cubic-bezier(.2, .7, .3, 1) both; }
+.b-sc-mid.sc-in { animation: scMidIn .66s cubic-bezier(.2, .7, .3, 1) .05s both; }
+.b-sc-front.sc-in { animation: scFrontIn .6s cubic-bezier(.2, .7, .3, 1) both; }
+@keyframes scFarIn { from { opacity: 0; transform: translateX(7%); } to { opacity: 1; transform: none; } }
+@keyframes scMidIn { from { opacity: 0; transform: translateX(11%); } to { opacity: 1; transform: none; } }
+@keyframes scFrontIn { from { opacity: 0; transform: translateY(8%); } to { opacity: 1; transform: none; } }
+@keyframes orbPulse { 0%, 100% { transform: scale(1); opacity: .95; } 50% { transform: scale(1.08); opacity: .8; } }
+
+/* 场景内常驻微动 */
+.m-ripple { animation: mRipple 3.6s ease-in-out infinite; transform-origin: center; transform-box: fill-box; }
+.m-fall { animation: mFall 1.1s linear infinite; }
+@keyframes mRipple { 0%, 100% { opacity: .25; transform: scaleX(.86); } 50% { opacity: .8; transform: scaleX(1.04); } }
+@keyframes mFall { from { stroke-dasharray: 26 70; stroke-dashoffset: 0; } to { stroke-dasharray: 26 70; stroke-dashoffset: -96; } }
+
+/* 天气粒子：雨 / 花瓣 / 水雾 / 雪 / 萤火 */
+.b-sc-weather i { position: absolute; display: block; pointer-events: none; }
+.b-sc-weather.w-rain i {
+  top: -12%; width: 2px; height: 15%; border-radius: 99px;
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0), rgba(255, 255, 255, .72));
+  animation: wxRain var(--t, 2.6s) linear var(--d, 0s) infinite;
+}
+.b-sc-weather.w-petal i {
+  top: -8%; width: 9px; height: 7px; border-radius: 60% 40% 60% 40%;
+  background: rgba(255, 190, 214, .9);
+  animation: wxPetal var(--t, 3.6s) linear var(--d, 0s) infinite;
+}
+.b-sc-weather.w-mist i {
+  bottom: 12%; width: 22%; height: 9%; border-radius: 50%;
+  background: radial-gradient(ellipse at center, rgba(255, 255, 255, .55), rgba(255, 255, 255, 0) 70%);
+  animation: wxMist var(--t, 5.2s) ease-in-out var(--d, 0s) infinite;
+}
+.b-sc-weather.w-snow i {
+  top: -6%; width: 7px; height: 7px; border-radius: 50%;
+  background: rgba(255, 255, 255, .92); box-shadow: 0 0 6px rgba(255, 255, 255, .8);
+  animation: wxSnow var(--t, 4.4s) linear var(--d, 0s) infinite;
+}
+.b-sc-weather.w-firefly i {
+  bottom: 6%; width: 6px; height: 6px; border-radius: 50%;
+  background: #FFE98A; box-shadow: 0 0 10px 3px rgba(255, 226, 122, .65);
+  animation: wxFloat var(--t, 4s) ease-in-out var(--d, 0s) infinite;
+}
+@keyframes wxRain { 0% { transform: translate(0, 0) rotate(14deg); opacity: 0; } 12% { opacity: 1; } 100% { transform: translate(-6vw, 118vh) rotate(14deg); opacity: .2; } }
+@keyframes wxPetal { 0% { transform: translate(0, 0) rotate(0); opacity: 0; } 10% { opacity: 1; } 100% { transform: translate(-8vw, 112vh) rotate(420deg); opacity: .1; } }
+@keyframes wxMist { 0%, 100% { transform: translateX(-8%) scale(1); opacity: .25; } 50% { transform: translateX(10%) scale(1.12); opacity: .7; } }
+@keyframes wxSnow { 0% { transform: translate(0, 0); opacity: 0; } 12% { opacity: 1; } 100% { transform: translate(-4vw, 112vh); opacity: .3; } }
+@keyframes wxFloat { 0%, 100% { transform: translate(0, 0) scale(.9); opacity: .2; } 30% { opacity: 1; } 50% { transform: translate(3vw, -14vh) scale(1.15); opacity: .9; } 80% { opacity: .5; } }
+
+/* 进度信物：答对一题点亮一处，常驻在草地上记录足迹 */
+.b-bloom {
+  position: absolute; bottom: calc(27% - 10px); width: clamp(24px, 6.4vh, 38px); height: clamp(28px, 7.4vh, 44px);
+  margin-left: -16px; transform-origin: 50% 100%; pointer-events: none;
+  animation: bloomPop .42s cubic-bezier(.2, 1.6, .4, 1) both;
+  filter: drop-shadow(0 3px 4px rgba(0, 0, 0, .22));
+}
+.b-bloom svg { width: 100%; height: 100%; display: block; }
+.b-bloom.settle { animation: bloomSway 3.2s ease-in-out infinite; }
+@keyframes bloomPop {
+  0% { opacity: 0; transform: translateY(14px) scale(.2); }
+  62% { opacity: 1; transform: translateY(-4px) scale(1.16); }
+  100% { opacity: 1; transform: translateY(0) scale(1); }
+}
+@keyframes bloomSway { 0%, 100% { transform: rotate(-3deg) scale(1); } 50% { transform: rotate(4deg) scale(1.03); } }
+
+/* 答错：场景轻晃 + 微褪色（不扣进度、不结束） */
+.b-stage.b-wrong { animation: sceneFlinch .62s ease; }
+@keyframes sceneFlinch {
+  0%, 100% { filter: none; transform: none; }
+  18% { filter: saturate(.72) brightness(.94); transform: translateX(-5px); }
+  42% { filter: saturate(.82) brightness(.97); transform: translateX(4px); }
+  66% { transform: translateX(-2px); }
+}
+
+/* ================= 2. 场景主题（只换配色与远景，不出现角色） ================= */
+.b-stage.th-ultra .b-sc-far, .b-stage.th-ultra .b-sc-mid, .b-stage.th-ultra .b-sc-front { filter: hue-rotate(-16deg) saturate(1.12) brightness(.9); }
+.b-stage.th-ultra .b-sc-orb { background: radial-gradient(circle at 36% 34%, #F2F6FF, #C9D8FF 56%, rgba(185, 200, 255, 0) 72%); filter: drop-shadow(0 0 16px rgba(150, 200, 255, .85)); }
+.b-stage.th-robot .b-sc-far, .b-stage.th-robot .b-sc-mid, .b-stage.th-robot .b-sc-front { filter: saturate(.6) hue-rotate(168deg) brightness(.9); }
+.b-stage.th-robot .b-sc-orb { opacity: .35; }
+.b-stage.th-robot::after { background: linear-gradient(0deg, rgba(8, 22, 44, .34) 0%, rgba(8, 22, 44, 0) 40%); }
+.b-sc-city { position: absolute; left: 0; right: 0; bottom: 27%; height: 34%; pointer-events: none; z-index: 2;
+  opacity: .62; filter: drop-shadow(0 6px 10px rgba(0, 0, 0, .35)); }
+.b-sc-city svg.mc-city { display: block; width: 100%; height: 100%; }
+.b-sc-beam { display: none; position: absolute; top: 0; bottom: 27%; width: 12%; pointer-events: none; z-index: 2;
+  background: linear-gradient(180deg, rgba(111, 227, 255, .3), rgba(111, 227, 255, 0) 72%); filter: blur(6px);
+  animation: mcBeam 3.6s ease-in-out infinite; }
+.b-stage.th-robot .b-sc-beam { display: block; }
+.b-sc-beam.k1 { left: 16%; } .b-sc-beam.k2 { left: 52%; animation-delay: 1.4s; } .b-sc-beam.k3 { left: 84%; animation-delay: 2.4s; }
+@keyframes mcBeam { 0%, 100% { opacity: .25; } 50% { opacity: .75; } }
+
+/* ================= 3. HUD（左上圆形暂停 + 右上金币胶囊） ================= */
+.b-hud {
+  position: relative; z-index: 9; display: flex; align-items: center; gap: 8px; pointer-events: none;
+  padding: max(6px, env(safe-area-inset-top)) max(14px, env(safe-area-inset-right)) 0 max(14px, env(safe-area-inset-left));
+}
+.b-hud > * { pointer-events: auto; }
+.b-quit {
+  position: relative; flex: none; width: 44px; height: 44px; border-radius: 50%; border: 3px solid #FFFFFF; padding: 0;
+  background: linear-gradient(180deg, #62C2FF, #2E8FE0); box-shadow: 0 3px 0 #1D6BB0, 0 5px 12px rgba(0, 0, 0, .25);
+}
+.b-quit::before, .b-quit::after {
+  content: ''; position: absolute; top: 50%; width: 4px; height: 15px; margin-top: -7px; border-radius: 2px; background: #FFFFFF;
+}
+.b-quit::before { left: 14px; } .b-quit::after { right: 14px; }
+.b-prog { flex: 1; min-width: 0; display: block; }
+.b-prog-top {
+  display: flex; align-items: center; justify-content: center; gap: 8px; margin: 0;
+  font-size: 12px; font-weight: 800; color: #FFFFFF; text-shadow: 0 1px 3px rgba(0, 0, 0, .55);
+  white-space: nowrap; overflow: hidden;
+}
+.b-prog-top #bCount { flex: none; padding: 2px 9px; border-radius: 999px; background: rgba(16, 24, 44, .42); }
+.b-prog-top #bMode { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.b-prog .b-bar { display: none; }
+.b-who {
+  margin-left: auto; display: flex; align-items: center; gap: 6px; padding: 3px 12px 3px 5px;
+  border-radius: 999px; border: 2px solid #4C7EEB; background: #FFFFFF; color: #2B3A5E;
+  font-size: 13.5px; font-weight: 900; box-shadow: 0 2px 6px rgba(0, 0, 0, .18);
+}
+.b-coin-ico {
+  width: 20px; height: 20px; border-radius: 50%; border: 2px solid #FFFFFF;
+  background: radial-gradient(circle at 35% 30%, #FFE79A, #FFC02E 68%, #D98B00);
+  box-shadow: 0 0 0 1px #D98B00;
+}
+
+/* ================= 4. 题面层：白卡题板 / 提示胶囊 / 细进度条 / 工具条 ================= */
+.b-q {
+  position: absolute; inset: 0; z-index: 5; transform: none; width: auto; max-height: none;
+  padding: 0; gap: 0; overflow: visible; background: none; border: 0; box-shadow: none;
+  -webkit-backdrop-filter: none; backdrop-filter: none; pointer-events: none;
+  display: block;
+}
+.b-q > * { pointer-events: auto; }
+.b-q .b-tag { display: none; }
+
+.b-q .b-stem {
+  position: absolute; top: calc(max(6px, env(safe-area-inset-top)) + 48px); left: 0; right: 0; margin: 0 auto;
+  width: min(56%, 440px); min-width: 220px; min-height: 46px; padding: 4px 14px;
+  display: flex; flex-direction: column; align-items: center; justify-content: center;
+  border-radius: 18px; background: #FFFFFF; color: #3E4C6B; border: 3px solid #FFFFFF;
+  box-shadow: 0 4px 0 rgba(43, 58, 94, .16), 0 10px 22px rgba(0, 0, 0, .2);
+  text-shadow: none; font-weight: 900; line-height: 1.15;
+}
+.b-q .b-stem.q-in { animation: qDropIn .2s cubic-bezier(.2, 1.2, .4, 1) both; }
+/* 垂直滑入（不再含 translateX(-50%)：竖屏回退里 .b-stem 是文档流布局，
+   fill 模式会把 translate(-50%,0) 永久留在题板上，把题板整体左移半个屏宽——平板竖屏实测到的 bug） */
+@keyframes qDropIn { from { opacity: 0; transform: translateY(-18px) scale(.94); } to { opacity: 1; transform: none; } }
+.b-q .b-stem-txt {
+  display: inline-flex; align-items: baseline; justify-content: center; flex-wrap: wrap; word-break: break-word; max-width: 100%;
+  font-size: clamp(24px, 7.6vh, 38px); font-weight: 900; letter-spacing: .5px; line-height: 1.15;
+}
+.b-q .b-svg, .b-q .b-pic { max-height: 9vh; }
+/* 浅蓝知识点提示胶囊：挂在大白题板正下方，不把题板撑高 */
+.b-q .b-hint-cap {
+  position: absolute; left: 50%; top: calc(100% + 4px); transform: translateX(-50%);
+  width: max-content; max-width: min(440px, 82vw); white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  border-radius: 999px; background: rgba(214, 236, 255, .96); color: #3E4C6B;
+  font-size: 12px; font-weight: 800; line-height: 1.5; padding: 2px 12px; margin: 0; text-shadow: none;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, .14);
+}
+.b-q .b-num-inline { display: inline-flex; align-items: baseline; gap: 2px; margin-left: 6px; }
+.b-q .b-digit { font-size: inherit; line-height: 1.05; color: #3E4C6B; animation: digitIn .15s cubic-bezier(.2, 1.5, .4, 1) both; }
+.b-q .b-digit.ok { color: #2AA776; }
+.b-q .b-digit.no { color: #FF5F7E; }
+@keyframes digitIn { from { opacity: 0; transform: translateY(8px) scale(.6); } to { opacity: 1; transform: none; } }
+.b-q .b-num-back {
+  margin-left: 6px; width: 24px; height: 24px; border-radius: 50%; padding: 0;
+  border: 2px solid #D6ECFF; background: #FFFFFF; color: #256BA8; font-size: 13px; font-weight: 900;
+  line-height: 1; align-self: center; box-shadow: 0 2px 5px rgba(0, 0, 0, .14);
+}
+.b-q .b-num-back[hidden] { display: none; }
+
+/* 题板下方细进度条 + 圆形进度信物（按题板实测高度 --stem-h 下移） */
+.b-prog-under {
+  position: absolute; top: calc(max(6px, env(safe-area-inset-top)) + 48px + var(--stem-h, 42px) + 44px); left: 50%; transform: translateX(-50%);
+  width: min(32%, 260px); height: 8px; border-radius: 99px;
+  background: #FFFFFF; border: 1px solid rgba(43, 58, 94, .16);
+  box-shadow: 0 2px 6px rgba(0, 0, 0, .16); pointer-events: none;
+}
+.b-prog-under i {
+  display: block; height: 100%; width: 0; border-radius: 99px;
+  background: linear-gradient(90deg, #7DA9FF, #4C7EEB); transition: width .32s cubic-bezier(.25, 1.2, .4, 1);
+}
+.b-prog-under::after {
+  content: ''; position: absolute; inset: 0; border-radius: 99px; pointer-events: none;
+  background: repeating-linear-gradient(90deg, transparent 0 19.6%, rgba(255, 255, 255, .95) 19.6% 20.4%);
+}
+.b-prog-orb {
+  position: absolute; top: 50%; left: 0; width: 24px; height: 24px; margin: -12px 0 0 -12px;
+  border-radius: 50%; background: #FFFFFF; border: 3px solid #4C7EEB;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, .24); transition: left .32s cubic-bezier(.25, 1.4, .4, 1);
+}
+.b-prog-orb::after {
+  content: ''; position: absolute; inset: 5px; border-radius: 50%;
+  background: radial-gradient(circle at 36% 32%, #FFE79A, #FFB020);
+}
+
+/* 工具条：读题 / 听一遍 / 慢一点 / 跳过这题，收成题板下方的小圆钮（与细进度条同一行、靠左）
+   放在题板下而不是左下角：语音/排序题的白色面板较高（141~353px），会盖住左下角工具条导致
+   「听一遍 / 慢一点 / 跳过这题」点不到（模拟器实测） */
+.b-q .b-tools {
+  position: absolute; top: calc(max(6px, env(safe-area-inset-top)) + 48px + var(--stem-h, 42px) + 40px);
+  bottom: auto; left: max(14px, env(safe-area-inset-left)); right: auto;
+  display: flex; flex-wrap: nowrap; gap: 5px; padding: 0; background: none; border: 0; box-shadow: none;
+}
+.b-q .b-tool {
+  min-width: 30px; height: 30px; min-height: 30px; padding: 0 9px; border-radius: 999px;
+  border: 2px solid #FFFFFF; background: rgba(255, 255, 255, .94); color: #256BA8;
+  font-size: 11px; font-weight: 800; white-space: nowrap; box-shadow: 0 2px 6px rgba(0, 0, 0, .2);
+}
+.b-q .b-tool-say { width: auto; min-width: 52px; }
+.b-q .b-tool.speaking { background: #FFE58F; color: #2B3A5E; box-shadow: 0 0 0 3px rgba(255, 211, 86, .75); }
+
+/* ================= 5. 选项 / 数字键盘 / 排序 / 语音 ================= */
+.b-q .b-body {
+  position: absolute; left: 50%; bottom: 3%; transform: translateX(-50%);
+  width: min(76%, 640px); padding: 0; max-height: none; overflow: visible;
+}
+.b-q .b-body.num-q { width: min(78%, 660px); }
+.b-q .b-opts { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; }
+.b-q .b-opts-2 { grid-template-columns: repeat(2, 1fr); width: min(56%, 420px); margin: 0 auto; }
+.b-q .b-opt {
+  position: relative; display: flex; align-items: center; justify-content: center;
+  min-height: clamp(50px, 15vh, 64px); padding: 4px 20px 4px 8px; border: 0; border-radius: 12px;
+  color: #FFFFFF; background: linear-gradient(180deg, #FFB648 0%, #FF982E 100%);
+  box-shadow: 0 0 0 4px #FFFFFF, 0 4px 0 #DE7617, 0 8px 16px rgba(0, 0, 0, .24);
+  font-size: clamp(20px, 6vh, 30px); font-weight: 900; line-height: 1.15;
+}
+.b-q .b-opt .b-opt-i { display: none; }
+.b-q .b-opt .b-opt-t { flex: 1; min-width: 0; text-align: center; word-break: break-word; }
+.b-q .b-opt-say {
+  position: absolute; right: 4px; top: 4px; z-index: 2; width: 24px; height: 24px; padding: 0;
+  border: 0; border-radius: 50%; background: rgba(255, 255, 255, .92); color: #D97706;
+  display: flex; align-items: center; justify-content: center; box-shadow: 0 1px 4px rgba(0, 0, 0, .22);
+}
+.b-q .b-opt-say.speaking { background: #FFE58F; color: #2B3A5E; box-shadow: 0 0 0 3px rgba(255, 211, 86, .75); }
+.b-q .b-opt.opt-in { animation: optPopIn .28s cubic-bezier(.3, 1.5, .5, 1) both; animation-delay: calc(var(--i, 0) * 90ms); }
+@keyframes optPopIn { 0% { opacity: 0; transform: translateY(22px) scale(.7); } 70% { opacity: 1; transform: translateY(-3px) scale(1.05); } 100% { opacity: 1; transform: none; } }
+/* 答对：选中项 100ms 内变绿并回弹（视频同款反馈） */
+.b-q .b-opt.good {
+  background: linear-gradient(180deg, #8BE36B 0%, #4FC95B 100%);
+  box-shadow: 0 0 0 4px #FFFFFF, 0 4px 0 #2F9A3E, 0 0 0 10px rgba(124, 227, 110, .32);
+  animation: optGood .3s cubic-bezier(.2, 1.6, .4, 1) both;
+}
+@keyframes optGood { 0% { transform: scale(1); } 45% { transform: scale(1.09); } 100% { transform: scale(1); } }
+/* 答错：选中项抖动 + 正确答案绿框标出 */
+.b-q .b-opt.bad { background: linear-gradient(180deg, #FF9B8A 0%, #F2655A 100%); box-shadow: 0 0 0 4px #FFFFFF, 0 4px 0 #B83A32, 0 8px 16px rgba(0, 0, 0, .24); }
+.b-q .b-opt.shake { animation: optShake .34s ease; }
+@keyframes optShake { 0%, 100% { transform: translateX(0); } 20% { transform: translateX(-8px); } 40% { transform: translateX(7px); } 60% { transform: translateX(-5px); } 80% { transform: translateX(3px); } }
+.b-q .b-opt.is-right { box-shadow: 0 0 0 4px #FFFFFF, 0 0 0 9px rgba(91, 224, 168, .75), 0 4px 0 #DE7617; }
+
+.b-q .b-num { display: block; width: 100%; }
+.b-q .b-num-view { display: none; }
+.b-q .b-num-pad { display: grid; grid-template-columns: repeat(11, 1fr); gap: 8px; }
+.b-q .b-key {
+  min-height: clamp(46px, 14vh, 62px); padding: 0; border: 0; border-radius: 10px;
+  background: linear-gradient(180deg, #FFB648 0%, #FF982E 100%); color: #FFFFFF;
+  font-size: clamp(20px, 5.4vh, 28px); font-weight: 900;
+  box-shadow: 0 0 0 4px #FFFFFF, 0 4px 0 #DE7617, 0 8px 16px rgba(0, 0, 0, .24);
+}
+.b-q .b-key.b-key-go { grid-column: auto; }
+.b-q .b-key.key-hit { animation: keyHit .16s ease; }
+@keyframes keyHit { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(3px) scale(.96); } }
+
+.b-q .b-order, .b-q .b-voice {
+  background: rgba(255, 255, 255, .95); border: 3px solid #FFFFFF; border-radius: 16px;
+  color: #2B3A5E; padding: 8px 12px; box-shadow: 0 6px 18px rgba(0, 0, 0, .24);
+}
+.b-order-slots { display: flex; flex-wrap: wrap; gap: 6px; min-height: 42px; padding: 6px 8px; border-radius: 12px; background: rgba(76, 126, 235, .1); margin-bottom: 6px; align-items: center; }
+.b-order-hint { font-size: 13px; color: #6B7A99; }
+.b-order-pool { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.b-chip { min-height: 42px; padding: 0 12px; border: 0; border-radius: 12px; background: linear-gradient(180deg, #FFB648, #FF982E); color: #FFFFFF; font-size: 17px; font-weight: 900; box-shadow: 0 3px 0 #DE7617; }
+.b-go { min-height: 46px; padding: 0 18px; border: 0; border-radius: 999px; background: linear-gradient(180deg, #7FE06B, #46C24E); color: #FFFFFF; font-size: 17px; font-weight: 900; box-shadow: 0 4px 0 #2E8B36; }
+.b-voice { display: flex; flex-direction: column; gap: 6px; }
+.b-voice-target { font-size: clamp(22px, 5.6vh, 30px); font-weight: 900; text-align: center; padding: 6px; border-radius: 12px; background: rgba(76, 126, 235, .1); line-height: 1.3; }
+.b-voice-row { display: flex; gap: 8px; align-items: stretch; }
+.b-voice-demo { min-height: 46px; padding: 0 14px; border: 2px solid #4C7EEB; border-radius: 999px; background: #FFFFFF; color: #256BA8; font-size: 15px; font-weight: 800; }
+.b-mic { flex: 1; min-height: 52px; border: 0; border-radius: 999px; background: linear-gradient(180deg, #FFB648, #FF8A2E); color: #FFFFFF; display: flex; align-items: center; justify-content: center; font-size: 18px; font-weight: 900; box-shadow: 0 4px 0 #DE7617; }
+.b-mic.rec { background: linear-gradient(180deg, #FF7A90, #E8486A); animation: micPulse 1.1s ease-in-out infinite; }
+@keyframes micPulse { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.03); } }
+.b-voice-heard { font-size: 14px; line-height: 1.45; background: rgba(76, 126, 235, .1); border-radius: 12px; padding: 6px 10px; min-height: 34px; }
+.b-voice-heard b { color: #1F5FB8; }
+.b-voice-acts { display: flex; gap: 8px; flex-wrap: wrap; }
+.b-voice-alt { min-height: 42px; padding: 0 14px; border: 2px solid #4C7EEB; border-radius: 999px; background: #FFFFFF; color: #256BA8; font-size: 14px; font-weight: 800; }
+.b-voice-note { font-size: 13px; color: #4A5A7A; width: 100%; }
+
+/* ================= 6. 判定解析条（答对 / 答错） ================= */
+.b-q .b-judge {
+  position: absolute; left: 50%; top: calc(max(6px, env(safe-area-inset-top)) + 48px + var(--stem-h, 42px) + 38px); transform: translateX(-50%);
+  width: min(68%, 520px); max-height: 46px; overflow: hidden; border-radius: 12px; padding: 3px 12px;
+  text-align: center; background: rgba(16, 24, 44, .88); color: #FFFFFF; font-size: 12px; line-height: 1.32;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, .3);
+}
+.b-q.judge-on { max-height: none; }
+.b-q.judge-on #bProgUnder { opacity: 0; }
+.b-judge.judge-in { animation: judgeIn .26s ease-out both; }
+.b-judge.judge-out { opacity: 0; transition: opacity .28s ease; }
+@keyframes judgeIn { 0% { opacity: .15; margin-top: -8px; } 65% { opacity: 1; margin-top: 2px; } 100% { opacity: 1; margin-top: 0; } }
+.b-q .b-judge-main { display: flex; align-items: center; justify-content: center; gap: 6px; font-size: 12.5px; font-weight: 900; }
+.b-judge-dot { width: 8px; height: 8px; border-radius: 50%; background: #8DF7C8; flex: none; }
+.b-judge.wrong .b-judge-dot { background: #FFD889; }
+.b-judge.right .b-judge-main { color: #8DF7C8; }
+.b-judge.wrong .b-judge-main { color: #FFD889; }
+.b-q .b-judge-ans { font-size: 13px; font-weight: 800; }
+.b-q .b-judge-ans b { color: #8DF7C8; }
+.b-q .b-judge-why, .b-q .b-judge-tip { display: none; }
+
+/* ================= 7. 特效层（粒子 / 光环 / 飘字 / 金币 / 连对印章） ================= */
+.b-fx { position: absolute; inset: 0; z-index: 7; pointer-events: none; overflow: hidden; }
+.b-flash { position: absolute; inset: 0; z-index: 8; pointer-events: none; background: #FFFFFF; opacity: 0; }
+.b-flash.go { animation: flashOnce .3s ease; }
+@keyframes flashOnce { 0% { opacity: 0; } 25% { opacity: .35; } 100% { opacity: 0; } }
+.b-spark { position: absolute; width: 9px; height: 9px; margin: -4.5px 0 0 -4.5px; border-radius: 50%; will-change: transform, opacity; }
+.b-ring {
+  position: absolute; border-radius: 50%; border: 4px solid rgba(255, 255, 255, .92); pointer-events: none;
+  box-shadow: 0 0 18px rgba(255, 233, 138, .8); animation: ringOut .56s cubic-bezier(.2, .7, .3, 1) forwards;
+}
+@keyframes ringOut { 0% { transform: scale(.3); opacity: 1; } 100% { transform: scale(1.9); opacity: 0; } }
+.b-pop {
+  position: absolute; transform: translateX(-50%); font-size: clamp(20px, 5vh, 28px); font-weight: 900;
+  white-space: nowrap; text-shadow: 0 3px 0 rgba(0, 0, 0, .3), 0 0 12px rgba(255, 255, 255, .4);
+  animation: popUp .9s ease forwards; pointer-events: none;
+}
+@keyframes popUp {
+  0% { transform: translate(-50%, 0) scale(.5); opacity: 0; }
+  22% { transform: translate(-50%, -16px) scale(1.18); opacity: 1; }
+  100% { transform: translate(-50%, -62px) scale(1); opacity: 0; }
+}
+.b-orb {
+  position: absolute; width: 16px; height: 16px; margin: -8px 0 0 -8px; border-radius: 50%;
+  background: radial-gradient(circle at 35% 30%, #FFE79A, #FFC02E 68%, #D98B00);
+  border: 2px solid #FFFFFF; box-shadow: 0 0 0 1px #D98B00, 0 2px 6px rgba(0, 0, 0, .25);
+  will-change: transform, opacity; pointer-events: none;
+}
+.b-combo {
+  position: absolute; left: 50%; top: 13%; transform: translateX(-50%); white-space: nowrap;
+  padding: 3px 14px; border-radius: 999px; background: linear-gradient(180deg, #FFD166, #FF9F2E);
+  color: #FFFFFF; font-size: 16px; font-weight: 900; letter-spacing: 1px;
+  box-shadow: 0 3px 0 #C46A0F, 0 6px 14px rgba(0, 0, 0, .25);
+  animation: comboStamp .9s cubic-bezier(.2, 1.7, .4, 1) forwards;
+}
+@keyframes comboStamp {
+  0% { transform: translateX(-50%) scale(.3) rotate(-10deg); opacity: 0; }
+  26% { transform: translateX(-50%) scale(1.18) rotate(3deg); opacity: 1; }
+  72% { transform: translateX(-50%) scale(1) rotate(0); opacity: 1; }
+  100% { transform: translateX(-50%) scale(.92) translateY(-16px); opacity: 0; }
+}
+
+/* ================= 8. 跨幕铺板过场（scene transit） ================= */
+.b-transit { position: fixed; inset: 0; z-index: 30; overflow: hidden; pointer-events: auto; }
+.b-transit-curtain { position: absolute; inset: 0; will-change: transform; }
+.b-transit.go .b-transit-curtain { transform: translateX(-100%); transition: transform .62s cubic-bezier(.45, .05, .2, 1); }
+.b-transit-bg { position: absolute; inset: 0; background: var(--sky, linear-gradient(180deg, #7BD8F5, #BFEAFF 60%, #CFF3D8 60%, #8ED98A)); }
+.b-transit-line {
+  position: absolute; left: 12%; right: 12%; top: 58%; height: 4px; border-radius: 99px; background: #8B5A2B;
+  transform-origin: left center; transform: scaleX(0); animation: ropeOut .22s ease-out .02s forwards;
+}
+.b-transit-planks { position: absolute; left: 14%; right: 14%; top: 57%; display: flex; justify-content: space-between; }
+.b-transit-plank {
+  width: 9%; height: clamp(10px, 3.2vh, 16px); border-radius: 5px;
+  background: linear-gradient(180deg, #E9B46E, #C98A4B); box-shadow: 0 3px 0 #7A4B22;
+  animation: plankDrop .26s cubic-bezier(.25, 1.5, .5, 1) both; animation-delay: calc(var(--i) * 50ms + 50ms);
+}
+@keyframes ropeOut { to { transform: scaleX(1); } }
+@keyframes plankDrop { 0% { opacity: 0; transform: translateY(-40px) scale(.8); } 70% { opacity: 1; transform: translateY(3px) scale(1.04); } 100% { opacity: 1; transform: none; } }
+.b-transit-sweep {
+  position: absolute; inset: 0; pointer-events: none;
+  background: linear-gradient(105deg, transparent 28%, rgba(255, 255, 255, .9) 50%, transparent 72%);
+  transform: translateX(-110%); animation: sweepGo .68s ease-out .1s both;
+}
+@keyframes sweepGo { 0% { transform: translateX(-110%); opacity: .2; } 50% { opacity: .95; } 100% { transform: translateX(110%); opacity: 0; } }
+.b-transit-cap {
+  position: absolute; left: 50%; top: 13%; transform: translateX(-50%); white-space: nowrap;
+  padding: 6px 20px; border-radius: 999px; background: #FFFFFF; color: #2B3A5E;
+  font-size: clamp(14px, 3.4vh, 20px); font-weight: 900; letter-spacing: 1px;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, .22); animation: capIn .34s cubic-bezier(.2, 1.3, .4, 1) both;
+}
+@keyframes capIn { from { opacity: 0; transform: translate(-50%, -18px) scale(.9); } to { opacity: 1; transform: translate(-50%, 0) scale(1); } }
+
+/* ================= 9. 关卡开场演出（无角色：场景画幅 + 雨幕 + 五幕预告） ================= */
+.b-intro {
+  position: fixed; inset: 0; z-index: 42; overflow: hidden; pointer-events: auto;
+  background: var(--sky, linear-gradient(180deg, #7BD8F5, #BFEAFF));
+  animation: introFade 1.9s ease forwards;
+}
+@keyframes introFade { 0%, 80% { opacity: 1; } 100% { opacity: 0; } }
+.b-intro-art { position: absolute; inset: 0; animation: introPan 1.7s cubic-bezier(.2, .7, .3, 1) both; }
+.b-intro-art .b-sc-svg { width: 100%; height: 100%; display: block; }
+@keyframes introPan { from { transform: translateX(14%) scale(1.06); } to { transform: none; } }
+.b-intro-ground {
+  position: absolute; left: 0; right: 0; bottom: 0; height: 27%;
+  background: linear-gradient(180deg, var(--turf-top) 0 10%, var(--turf-mid) 10% 19%, var(--soil-1) 19% 100%);
+}
+.b-intro-rain {
+  position: absolute; inset: 0; opacity: .55; pointer-events: none;
+  background: repeating-linear-gradient(105deg, transparent 0 46px, rgba(255, 255, 255, .65) 46px 48px);
+  animation: introRain .5s linear infinite;
+}
+@keyframes introRain { from { background-position: 0 0; } to { background-position: -48px 96px; } }
+.b-intro-cap {
+  position: absolute; left: 50%; top: 7%; transform: translateX(-50%); white-space: nowrap;
+  padding: 5px 20px; border-radius: 999px; background: #FFFFFF; color: #2B3A5E;
+  font-size: clamp(14px, 3.4vh, 20px); font-weight: 900; box-shadow: 0 4px 12px rgba(0, 0, 0, .2);
+  animation: capIn .34s cubic-bezier(.2, 1.3, .4, 1) both;
+}
+.b-intro-sub {
+  position: absolute; left: 50%; top: 15%; transform: translateX(-50%); white-space: nowrap;
+  padding: 3px 14px; border-radius: 999px; background: rgba(214, 236, 255, .94); color: #2B3A5E;
+  font-size: 12px; font-weight: 800; box-shadow: 0 2px 8px rgba(0, 0, 0, .14);
+  animation: capIn .34s cubic-bezier(.2, 1.3, .4, 1) .12s both;
+}
+.b-intro-tip {
+  position: absolute; left: 50%; bottom: 8%; transform: translateX(-50%); white-space: nowrap;
+  padding: 4px 14px; border-radius: 999px; background: rgba(16, 24, 44, .62); color: #FFFFFF;
+  font-size: 12px; font-weight: 800; animation: capIn .34s ease .3s both;
+}
+.b-intro-skip {
+  position: absolute; right: 12px; top: 10px; pointer-events: auto; border: 2px solid #FFFFFF;
+  border-radius: 999px; padding: 6px 14px; background: rgba(40, 30, 80, .55); color: #FFFFFF;
+  font-size: 13px; font-weight: 800;
+}
+
+/* ================= 10. 结算：聚光答案之门 → 三星砸落 → 蓝紫奖励卡 ================= */
+.b-over {
+  position: fixed; inset: 0; z-index: 40; display: flex; align-items: center; justify-content: center;
+  padding: 10px 14px; overflow: hidden; background: rgba(255, 255, 255, 0); animation: overWash .5s ease both;
+}
+@keyframes overWash {
+  0% { background: rgba(226, 242, 255, 0); }
+  100% { background: rgba(226, 242, 255, .68); }
+}
+.b-over::before {
+  content: ''; position: absolute; inset: 0; pointer-events: none;
+  background: radial-gradient(46% 62% at 50% 46%, rgba(255, 255, 255, .96) 0%, rgba(236, 250, 255, .7) 46%, rgba(180, 220, 250, 0) 76%);
+  animation: spotIn .45s ease both;
+}
+@keyframes spotIn { from { opacity: 0; transform: scale(.86); } to { opacity: 1; transform: none; } }
+.b-over-inner { position: relative; width: 100%; height: 100%; display: flex; align-items: center; justify-content: center; }
+.b-spot {
+  position: absolute; left: 50%; top: 47%; transform: translate(-50%, -50%);
+  display: flex; flex-direction: column; align-items: center; transition: opacity .3s ease;
+}
+.b-over.to-card .b-spot { opacity: 0; }
+.b-spot-circle {
+  position: relative; z-index: 1; width: min(43vh, 280px); height: min(43vh, 280px); border-radius: 50%;
+  border: 7px solid #FFFFFF; display: flex; align-items: center; justify-content: center;
+  background: radial-gradient(circle at 50% 28%, #E9FBFF 0%, #CFEFFF 40%, #FFF3B8 80%, #D9F7C0 100%);
+  box-shadow: 0 0 0 12px rgba(255, 255, 255, .38), 0 0 60px 22px rgba(255, 255, 255, .85);
+  animation: spotIn .5s cubic-bezier(.2, 1.3, .4, 1) .06s both;
+}
+.b-spot-gate { width: 62%; animation: gateGlow 2.2s ease-in-out infinite; }
+.b-spot-gate svg { display: block; width: 100%; height: auto; }
+@keyframes gateGlow { 0%, 100% { transform: translateY(0) scale(1); filter: drop-shadow(0 0 0 rgba(255, 230, 140, 0)); } 50% { transform: translateY(-3px) scale(1.03); filter: drop-shadow(0 0 12px rgba(255, 230, 140, .85)); } }
+.b-stars { position: relative; z-index: 2; display: flex; gap: clamp(6px, 2.4vh, 18px); margin-bottom: clamp(-22px, -3.4vh, -8px); }
+.b-stars b {
+  display: inline-block; font-size: clamp(34px, 9.6vh, 66px); line-height: 1; color: #FFB81C;
+  text-shadow: 0 3px 0 #B86A00, 0 6px 12px rgba(0, 0, 0, .28); opacity: 0;
+  animation: starDrop .46s cubic-bezier(.2, 1.8, .4, 1) both;
+}
+.b-stars b:nth-child(1) { animation-delay: .34s; }
+.b-stars b:nth-child(2) { animation-delay: .56s; }
+.b-stars b:nth-child(3) { animation-delay: .78s; }
+.b-stars b.off { color: rgba(255, 255, 255, .62); text-shadow: none; opacity: 1; animation: none; }
+@keyframes starDrop {
+  0% { opacity: 0; transform: translateY(-34px) scale(2.1) rotate(-24deg); }
+  68% { opacity: 1; transform: translateY(2px) scale(.9) rotate(5deg); }
+  100% { opacity: 1; transform: translateY(0) scale(1) rotate(0); }
+}
+.b-over-title {
+  position: relative; z-index: 2; margin-top: clamp(6px, 1.8vh, 14px);
+  font-size: clamp(18px, 5vh, 30px); font-weight: 900; letter-spacing: 2px; color: #1F5FB8;
+  text-shadow: 0 2px 0 #FFFFFF; animation: capIn .36s cubic-bezier(.2, 1.3, .4, 1) .9s both;
+}
+
+.b-over-card {
+  position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%);
+  width: min(74%, 560px); padding: 12px 16px; border-radius: 24px; text-align: center; color: #FFFFFF;
+  background: linear-gradient(160deg, #5B7CFA 0%, #6C63F5 46%, #8B5CF6 100%);
+  border: 3px solid rgba(255, 255, 255, .86); box-shadow: 0 18px 44px rgba(30, 20, 90, .45);
+  animation: cardIn .52s cubic-bezier(.2, 1.25, .4, 1) 1.2s both;
+}
+@keyframes cardIn { 0% { opacity: 0; transform: translate(-50%, -44%) scale(.86); } 100% { opacity: 1; transform: translate(-50%, -50%) scale(1); } }
+.b-card-top { display: flex; align-items: center; justify-content: center; gap: 8px; }
+.b-card-ico { width: 32px; height: 32px; flex: none; }
+.b-card-ico svg { display: block; width: 100%; height: 100%; }
+.b-card-head { font-size: clamp(17px, 4.4vh, 24px); font-weight: 900; letter-spacing: 1px; }
+.b-over-grid { display: grid; grid-template-columns: repeat(6, 1fr); gap: 6px; margin: 8px 0 6px; }
+.b-over-grid div { display: flex; flex-direction: column; align-items: center; padding: 5px 2px; border-radius: 12px; background: rgba(255, 255, 255, .16); }
+.b-over-grid b { font-size: clamp(15px, 3.6vh, 20px); font-weight: 900; color: #FFE27A; line-height: 1.15; }
+.b-over-grid span { font-size: 10.5px; opacity: .86; white-space: nowrap; }
+.b-over-msg { font-size: 12.5px; line-height: 1.4; opacity: .95; margin: 2px 0 8px; }
+.b-over-btns { display: flex; gap: 8px; justify-content: center; }
+.b-btn { flex: 1; min-height: 44px; border: 0; border-radius: 999px; font-size: 15px; font-weight: 900; min-width: 0; padding: 0 8px; }
+.b-btn.main { background: linear-gradient(180deg, #7FE06B, #46C24E); color: #FFFFFF; box-shadow: 0 4px 0 #2E8B36; }
+.b-btn.plain { background: #FFFFFF; color: #3E4C6B; box-shadow: 0 4px 0 rgba(20, 24, 60, .28); }
+.b-confetti { position: fixed; inset: 0; z-index: 41; pointer-events: none; overflow: hidden; }
+.b-conf { position: absolute; top: -16px; border-radius: 50%; opacity: .95; animation: confFall 2.2s ease-in forwards; }
+@keyframes confFall { to { transform: translateY(108vh) rotate(540deg); opacity: .25; } }
+
+/* ================= 11. 过关过桥演出（无角色：双崖 + 双绳 + 木板逐块铺设 + 镜头横移） ================= */
+.b-bridge { position: fixed; inset: 0; z-index: 40; overflow: hidden; pointer-events: auto; background: var(--sky, linear-gradient(180deg, #7BD8F5, #BFEAFF)); }
+.b-bridge-world { position: absolute; inset: 0; will-change: transform; }
+.b-bridge.go .b-bridge-world { transform: translateX(-20%); transition: transform 1.6s cubic-bezier(.4, .05, .2, 1); }
+.b-bridge-sky { position: absolute; inset: 0; background: var(--sky); }
+.b-bridge-far { position: absolute; left: 0; right: 0; bottom: 0; height: 100%; }
+.b-bridge.go .b-bridge-far { transform: translateX(10%); transition: transform 1.6s cubic-bezier(.4, .05, .2, 1); }
+.b-bridge-svg { display: block; width: 100%; height: 100%; }
+.b-bridge-water { position: absolute; left: 0; right: 0; bottom: 0; height: 30%; background: linear-gradient(180deg, rgba(127, 212, 245, .55), rgba(80, 170, 220, .7)); }
+.b-bridge-cliff {
+  position: absolute; bottom: 0; width: 30%; height: 62%;
+  background: linear-gradient(180deg, var(--turf-top) 0 8%, var(--turf-mid) 8% 16%, var(--soil-1) 16% 100%);
+  box-shadow: inset 0 0 0 3px rgba(74, 59, 44, .32);
+}
+.b-bridge-cliff::after {
+  content: ''; position: absolute; left: 0; right: 0; top: 16%; bottom: 0;
+  background: repeating-linear-gradient(96deg, var(--soil-line) 0 10px, transparent 10px 60px);
+}
+.b-bridge-cliff.l { left: 0; border-top-right-radius: 20px; }
+.b-bridge-cliff.r { right: 0; border-top-left-radius: 20px; }
+.b-bridge-rope { position: absolute; left: 29.4%; width: 41.2%; height: 4px; border-radius: 99px; background: #8B5A2B; transform-origin: left center; transform: scaleX(0); animation: ropeOut .44s ease-out .1s forwards; }
+.b-bridge-rope.r1 { top: 40.4%; }
+.b-bridge-rope.r2 { top: 44.4%; }
+.b-bridge-planks { position: absolute; left: 29.8%; width: 40.4%; top: 41%; display: flex; justify-content: space-between; }
+.b-bridge-plank {
+  width: 8.6%; height: clamp(10px, 3vh, 18px); border-radius: 5px;
+  background: linear-gradient(180deg, #E9B46E, #C98A4B); box-shadow: 0 3px 0 #7A4B22;
+  animation: plankDrop .28s cubic-bezier(.25, 1.6, .5, 1) both; animation-delay: calc(var(--i) * 95ms + 320ms);
+}
+.b-bridge-chest {
+  position: absolute; right: 7%; bottom: calc(62% - 2vh); width: clamp(40px, 8vh, 72px);
+  filter: drop-shadow(0 4px 6px rgba(0, 0, 0, .25)); transition: filter .5s ease;
+}
+.b-bridge-chest svg { display: block; width: 100%; height: auto; }
+.b-bridge.go .b-bridge-chest { filter: drop-shadow(0 0 18px rgba(255, 226, 122, .95)) drop-shadow(0 4px 6px rgba(0, 0, 0, .25)); }
+.b-bridge-fade { position: absolute; inset: 0; z-index: 3; pointer-events: none; opacity: 0; transition: opacity .62s ease;
+  background: linear-gradient(180deg, #CDEBFF 0%, #F2FAFF 100%); }
+.b-bridge.fade .b-bridge-fade { opacity: 1; }
+.b-bridge-skip { position: absolute; right: 12px; top: 10px; z-index: 5; border: 2px solid #FFFFFF; border-radius: 999px; padding: 6px 14px; background: rgba(40, 30, 80, .55); color: #FFFFFF; font-size: 13px; font-weight: 800; }
+
+/* ================= 12. 矮屏（横屏手机 <420px 高） ================= */
+@media (orientation: landscape) and (max-height: 420px) {
+  .b-q .b-stem { top: calc(max(6px, env(safe-area-inset-top)) + 46px); min-height: 40px; padding: 2px 10px; }
+  .b-prog-under { top: calc(max(6px, env(safe-area-inset-top)) + 46px + var(--stem-h, 40px) + 36px); height: 6px; }
+  .b-q .b-judge { top: calc(max(6px, env(safe-area-inset-top)) + 46px + var(--stem-h, 40px) + 30px); }
+  .b-q .b-opt { min-height: 46px; font-size: 20px; }
+  .b-q .b-opt-say { width: 20px; height: 20px; }
+  .b-q .b-key { min-height: 44px; font-size: 20px; }
+  .b-q .b-tools { top: calc(max(6px, env(safe-area-inset-top)) + 46px + var(--stem-h, 40px) + 32px); }
+  .b-q .b-tool { height: 26px; min-height: 26px; font-size: 10.5px; padding: 0 7px; }
+  /* 语音/排序面板在矮屏压缩，给上方工具条让出空间（原来面板从 y=141 开始，盖住 y=272 的工具条） */
+  .b-q .b-voice { gap: 4px; padding: 6px 10px; }
+  .b-q .b-voice-target { font-size: 20px; padding: 2px 6px; line-height: 1.2; }
+  .b-q .b-voice-demo { min-height: 40px; font-size: 13px; padding: 0 10px; }
+  .b-q .b-mic { min-height: 40px; font-size: 16px; }
+  .b-q .b-voice-heard { font-size: 11px; padding: 2px 8px; min-height: 0; line-height: 1.3; }
+  .b-q .b-order { padding: 6px 10px; }
+  .b-q .b-order-slots { min-height: 34px; padding: 4px 6px; margin-bottom: 4px; }
+  .b-q .b-chip { min-height: 36px; font-size: 15px; padding: 0 10px; }
+  .b-q .b-go { min-height: 38px; font-size: 15px; padding: 0 14px; }
+  .b-over-card { width: min(80%, 560px); padding: 8px 12px; border-radius: 18px; }
+  .b-card-ico { width: 26px; height: 26px; }
+  .b-over-grid { margin: 5px 0 4px; gap: 4px; }
+  .b-over-grid div { padding: 3px 2px; }
+  .b-over-msg { margin: 0 0 6px; font-size: 11.5px; }
+  .b-btn { min-height: 38px; font-size: 14px; }
+  .b-spot-circle { width: min(40vh, 240px); height: min(40vh, 240px); border-width: 6px; }
+}
+
+/* ================= 13. 平板横屏（≥900px 宽）等比放大 ================= */
+@media (min-width: 900px) and (orientation: landscape) {
+  .b-q .b-stem { width: min(46%, 560px); min-height: 64px; padding: 8px 20px; border-radius: 22px; }
+  .b-q .b-stem-txt { font-size: clamp(30px, 6.2vh, 52px); }
+  .b-q .b-hint-cap { font-size: 15px; padding: 4px 16px; max-width: min(520px, 86vw); }
+  .b-q .b-body { width: min(80%, 900px); }
+  .b-q .b-body.num-q { width: min(82%, 920px); }
+  .b-q .b-opts { gap: 14px; }
+  .b-q .b-opts-2 { width: min(62%, 580px); }
+  .b-q .b-opt { min-height: clamp(66px, 16vh, 96px); padding: 6px 26px 6px 10px; border-radius: 16px; font-size: clamp(24px, 6.4vh, 40px); }
+  .b-q .b-num-pad { gap: 10px; }
+  .b-q .b-key { min-height: clamp(60px, 14vh, 88px); border-radius: 14px; font-size: clamp(24px, 5.8vh, 36px); }
+  .b-q .b-judge { width: min(70%, 680px); max-height: 56px; font-size: 15px; }
+  .b-q .b-judge-main { font-size: 15px; }
+  .b-q .b-judge-ans { font-size: 17px; }
+  .b-over-card { width: min(72%, 700px); padding: 18px 22px; }
+  .b-over-grid b { font-size: 24px; }
+  .b-over-grid span { font-size: 12.5px; }
+  .b-over-msg { font-size: 15px; }
+  .b-btn { min-height: 54px; font-size: 18px; }
+}
+
+/* ================= 14. 竖屏回退（平板竖屏 / 未锁方向时）：舞台在上，题面在下 ================= */
+@media (orientation: portrait) {
+  #screen-battle.on { display: flex; flex-direction: column; padding: 0; }
+  .b-hud { position: relative; z-index: 9; padding: max(8px, env(safe-area-inset-top)) 12px 6px; }
+  .b-prog { display: block; }
+  .b-prog-top { display: flex; justify-content: space-between; font-size: 13px; color: #FFFFFF; text-shadow: 0 1px 3px rgba(0, 0, 0, .5); margin-bottom: 3px; }
+  .b-prog .b-bar { display: block; height: 8px; border-radius: 99px; background: rgba(255, 255, 255, .4); overflow: hidden; }
+  .b-bar i { display: block; height: 100%; width: 0; background: linear-gradient(90deg, #7DA9FF, #4C7EEB); transition: width .3s ease; }
+  .b-stage { position: relative; inset: auto; flex: none; height: 34vh; min-height: 200px; border-radius: 20px; margin: 0 12px; }
+  .b-q { position: relative; inset: auto; flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 8px; padding: 10px 14px 14px; overflow-y: auto; pointer-events: auto; }
+  .b-q > * { pointer-events: auto; }
+  .b-q .b-tag { display: flex; align-items: center; gap: 8px; font-size: 13px; color: #FFFFFF; }
+  .b-q .b-tag-sub { color: #FFFFFF; padding: 4px 10px; border-radius: 999px; font-weight: 700; font-size: 13px; }
+  .b-q .b-tag-skill { background: rgba(255, 255, 255, .18); padding: 3px 9px; border-radius: 999px; }
+  .b-q .b-stem { position: relative; inset: auto; transform: none; width: auto; min-width: 0; min-height: 64px; padding: 10px 14px; margin: 0; }
+  .b-q .b-stem-txt { font-size: clamp(24px, 4vh, 32px); }
+  .b-q .b-hint-cap { position: static; transform: none; width: auto; max-width: 100%; white-space: normal; margin-top: 4px; }
+  .b-q .b-tools { position: static; display: flex; flex-wrap: wrap; gap: 6px; }
+  .b-q .b-tool { height: 38px; min-height: 38px; font-size: 14px; padding: 0 12px; }
+  .b-prog-under { display: none; }
+  .b-q .b-body { position: static; left: auto; bottom: auto; transform: none; width: auto; max-height: none; margin-top: auto; }
+  .b-q .b-opts { grid-template-columns: 1fr 1fr; gap: 12px; }
+  .b-q .b-opts-2 { width: auto; }
+  .b-q .b-opt { min-height: 70px; font-size: 22px; }
+  .b-q .b-num-pad { grid-template-columns: repeat(4, 1fr); gap: 8px; }
+  .b-q .b-key { min-height: 56px; font-size: 24px; }
+  .b-q .b-judge { position: static; transform: none; width: auto; max-height: none; margin-top: 6px; }
+  .b-order, .b-voice { padding: 12px; }
+  .b-mic { min-height: 64px; font-size: 20px; }
+  .b-over-card { width: min(92%, 560px); }
+  .b-over-grid { grid-template-columns: repeat(3, 1fr); }
+  .b-spot-circle { width: min(30vh, 240px); height: min(30vh, 240px); }
+  .b-intro-sub, .b-intro-tip { white-space: normal; text-align: center; width: 86%; }
+  .b-bridge-cliff { width: 34%; }
+  .b-bridge-rope, .b-bridge-planks { left: 33%; width: 34%; }
+}
+
+/* ================= 15. 动效降级 ================= */
+@media (prefers-reduced-motion: reduce) {
+  .b-sc-weather i, .b-sc-far.sc-in, .b-sc-mid.sc-in, .b-sc-front.sc-in, .b-bloom, .b-bloom.settle,
+  .b-sc-orb, .m-ripple, .m-fall, .b-sc-beam, .b-spot-gate, .b-gate, .b-conf, .b-intro, .b-intro-art,
+  .b-intro-rain, .b-q .b-stem.q-in, .b-q .b-opt.opt-in, .b-transit-sweep {
+    animation: none !important;
+  }
+  .b-transit.go .b-transit-curtain, .b-bridge.go .b-bridge-world, .b-bridge.go .b-bridge-far { transition: none; }
+}
